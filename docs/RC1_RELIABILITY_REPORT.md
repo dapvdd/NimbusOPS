@@ -17,13 +17,13 @@ Soak window: 2026-11-15 04:24–06:14 UTC (agents up ~89 min; collector observed
 
 | Gate | Requirement | Result | Verdict |
 | --- | --- | --- | --- |
-| Duration | ≥ 30 min | 89 min agents / 58.1 min collector window | PASS |
+| Duration | ≥ 30 min | 89 min david-lab / ~113 min Windows agent (12:02–06:22 UTC continuous); collector window 58.1 min | PASS |
 | Multi-host | ≥ 2 agents | 2 agents, 2 distinct `host_id`s | PASS |
 | Heartbeats actually succeed | not just absence of errors | telemetry rows durable in server DB: DESKTOP 502, david-lab 612 (10 s cadence) | PASS |
 | Telemetry ingestion | rows grow monotonically | `telemetry_rows` 477→502 (DESKTOP), 587→612 (david-lab) during observation; `last_telemetry_at` advances to end of window | PASS |
 | Process survival | no crashes/restarts | david-lab: same PID `1261791`, etime 01:49:23 at end; Windows: same PID pair from 12:02:28 local | PASS |
 | Disconnect/reconnect | recovery without operator action | DESKTOP transition STALE→OFFLINE→ONLINE (04:54→05:03) self-recovered; david-lab 47/47 ONLINE | PASS |
-| HTTP success rate | measured, not assumed | david-lab agent log: 51 failure lines (all `ConnectTimeout` during one network blip) vs ~534 cycles → ≥97% success floor; zero auth/server-5xx errors; Windows agent: continuous ONLINE | PASS (documented blip) |
+| HTTP success rate | measured, not assumed | david-lab agent log: 51 failure lines (all `ConnectTimeout` during one network blip) vs ~534 cycles → ≥97% success floor; zero auth/server-5xx errors; Windows agent: 0 failure lines in agent4.log, telemetry_rows=554 by 06:22 UTC | PASS (documented blip) |
 | Operation queue consistency | poll/result path exercised | agent logs `commands: IDLE` with working poll path (12 poll timeouts during same blip, recovered); no queue corruption | PASS |
 
 ## Events worth recording

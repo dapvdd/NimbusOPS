@@ -35,8 +35,9 @@ immutable per mission constraints; this report does not move it.
 ## Multi-host real-world validation (run 7, patched agent + RC1 server)
 
 - 2 hosts (Ubuntu david-lab + Windows 11), ≥89 min, 10 s cadence
-- Telemetry durable: 502 + 612 rows; both hosts ONLINE at window end
+- Telemetry durable: 554 (DESKTOP) + 612 (david-lab) rows by window end; both hosts ONLINE
 - Reconnect after network blip: automatic, zero auth errors, ≥97% cycle success
+- Windows agent: zero failure lines across its entire runtime
 - Full detail: `RC1_RELIABILITY_REPORT.md`
 
 ## Security acceptance
