@@ -22,6 +22,39 @@ freeze/approve a new candidate. Proposed identities, isolation, pre-admission
 CA/TLS/hash gates and bounded execution/cleanup approval are in
 `FULL_MVP_ISOLATED_ACCEPTANCE_APPROVAL_2026-11-23.md`.
 
+### Read-only pre-admission verification — no new VM created
+
+The isolated-approval packet is still **PENDING APPROVAL**. No explicit approval for
+new-guest preparation or privileged acceptance exists in the repository, temporary
+artifacts or session instructions; this session's directive makes VM work conditional
+on preparation already being authorized and acceptance conditional on approval.
+Therefore no isolated VM, backend, database, CA, job, token or launcher was created.
+
+Read-only checks performed in this state:
+- HEAD `c34ec476f437ff3ef05fa4b095f0319a11bfec06`; runtime diff from frozen
+  `86f642e8e5b1151055b7d50578ec553fbbc3c03a` over `backend`/`agent`/`deploy`/`frontend`
+  is empty.
+- Artifact `nimbusops-agent-1.0.0rc2-fullmvp3-ubuntu24.04-amd64.tar.gz` SHA256
+  `4d9e74a16b5b86d813939daf1a9859806dc2d2d9d53a5ba99c255495d0a5460e` (size 847263),
+  matching the frozen pin.
+- Frozen `deploy/prepare-ca.py` blob SHA256
+  `aeaa45c348ede5f587e047c93d31f46845571d6aaa560523c179156e973d34a6`, matching the
+  packet (computed from raw Git blob bytes, not CRLF-converted working copy).
+- Pinned `nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8`
+  is present in `backend/app/services/deployments.py` and the agent executor allowlist.
+- Old VM `NimbusOPS-Fresh-RC-20261123` `fa410fc2-0a17-4d14-9a75-656e8d2af0cf` still
+  exists with `VMState="poweroff"`, 2 vCPU / 3072 MiB. No `NimbusOPS-Isolated-RC-20261123`
+  VM exists.
+- Old live DB and online backup: `PRAGMA integrity_check=ok`; 1 job
+  (`fe14c634-b415-41a9-8ebe-eb9b416308f5`, `VERIFYING`/`INSTALL_ADMITTED`,
+  `reconciliation_required=1`), 1 ownership (generation 1), 1 bootstrap token, 0 hosts.
+- Proposed ports `22253/22443/22444/28091` and prior acceptance ports
+  `21443/21444/22243` have no listeners.
+
+These are preparation facts only: **no live acceptance gate is PASS**. Release remains
+`BLOCKED` until the packet is approved, the new guest/preflight gates pass, all live
+gates and cleanup are evidenced, and release review is complete.
+
 ### Second authorized session — admission blocker
 
 Same-guest acceptance was reauthorized for frozen `86f642e` with preserved database.
