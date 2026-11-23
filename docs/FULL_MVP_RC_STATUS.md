@@ -2,6 +2,26 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### Isolated acceptance runbook review — approval pending
+
+Frozen `86f642e` runbook lines 57-60 and 110-125 permit independent new acceptance
+state but require a **new guest/hostname/machine/SSH/operator identity**; no
+no-prior-enrollment exception authorizes reuse of `nimbusops-fresh-rc`. Prepare a
+new independent VM plus backend/database only after the new packet is approved;
+no acceptance was executed in this review. Old database, failed job, HELD
+reservation, spent launcher and evidence remain untouched. This is not retry,
+ownership release or replacement of failed evidence.
+
+Supported reconciliation of post-INSTALL_ADMITTED pre-enrollment failure remains
+an **open product finding**. Runbook recovery rules prohibit redispatch and require
+reconciliation; they do not explicitly make recovery of this historical job a
+prerequisite for an independent experiment. Passing that experiment alone does
+not close the finding or authorize release; mandatory release-owner disposition
+and all existing gates remain. If disposition requires a fix, keep BLOCKED and
+freeze/approve a new candidate. Proposed identities, isolation, pre-admission
+CA/TLS/hash gates and bounded execution/cleanup approval are in
+`FULL_MVP_ISOLATED_ACCEPTANCE_APPROVAL_2026-11-23.md`.
+
 ### Second authorized session — admission blocker
 
 Same-guest acceptance was reauthorized for frozen `86f642e` with preserved database.
@@ -15,8 +35,10 @@ No database/hostname workaround performed. Root CA helper/actual-path TLS/hash a
 downstream gates were not executed in this second session. VM stopped/media empty;
 no new acceptance services/access created. Details:
 `FULL_MVP_FRESH_RC_SECOND_ACCEPTANCE_2026-11-23.md`.
-Next prerequisite is a supported auditable reconciliation/release path, not another
-blind dispatch or a rearm. Any product fix requires a new candidate approval.
+For retry on this preserved environment, the prerequisite is a supported auditable
+reconciliation/release path, not blind dispatch/rearm. Independent new-guest
+acceptance is a separate approval route described above. Any product fix requires
+a new candidate approval.
 
 ### Authorized fresh acceptance outcome — 2026-11-23
 
