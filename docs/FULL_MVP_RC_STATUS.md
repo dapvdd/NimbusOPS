@@ -2,6 +2,31 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### Pinned fresh RC update — 2026-11-23
+
+Policy commit `5dbc027087662d23e4dd0e4c31541cf27f34beb7`; artifact/pins commit
+`915beb2bda9f0a191ffc5c6b16fa583314f31196`. Subsequent documentation-only freeze
+does not change executable bytes; final SHA is reported in the approval packet.
+
+| Gate | Verified result / remaining condition |
+| --- | --- |
+| Exact approved platform digest via normal product contract | PASS: 47 targeted regressions; mutable/malformed/other digest rejected; legacy lifecycle preserved |
+| Full backend/agent/integration suite after artifact pin | PASS: 630 passed, 11 skipped, exit 0 |
+| Frontend | PASS: 241 suite; after pin 23 relevant checks; final type/build exit 0 |
+| Real browser synthetic demo on 915beb2 | PASS: 19/19, no page errors/non-GET provisioning; explicit UTF-8 foreground rerun |
+| Artifact/source/pins | PASS: fullmvp3 SHA256 4d9e74a16b5b86d813939daf1a9859806dc2d2d9d53a5ba99c255495d0a5460e; 11 source files matched Git |
+| Independent guest / key login / bootstrap lock / detached media | PASS: new installed machine ID 17f1036a9b5c4dd6af727126b2ba0b21; console host key matched strict SSH; password L |
+| Private-CA loopback transport | PASS preparation: Windows/WSL/guest health and guest proxied artifact hash; Caddy config validated |
+| Fresh code review | No Critical/Important; 82 review checks passed |
+| Zero-Touch / real Engine / recovery / clock / cleanup / sign-off | NOT RUN — awaiting consolidated approval |
+
+See `FULL_MVP_FRESH_RC_AUTHORIZATION_2026-11-23.md` for exact identities,
+ports/profile/budget/privileges/clock uncertainty and sign-off request; see
+`FULL_MVP_LOCAL_DEMO_2026-11-23.md` for usable synthetic demo commands. The older
+preparation blockers below are superseded by this update, not erased. Historical
+runtime evidence remains bound to its original c894809 SHA. No privileged
+NimbusOPS acceptance, push, merge or deploy has occurred in this continuation.
+
 ### New local candidate preparation (after historical checkpoint)
 
 Historical evidence below remains bound to `c8948098825aced60f07db9be69ce1b6ed5e2950`
