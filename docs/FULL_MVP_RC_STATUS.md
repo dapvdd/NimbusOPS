@@ -2,6 +2,22 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### Second authorized session — admission blocker
+
+Same-guest acceptance was reauthorized for frozen `86f642e` with preserved database.
+Read-only guest checks support independent clean-install/no-prior-enrollment status
+(prerequisite Docker remains). **No new job/token/launcher or privilege grant** was
+created. Frozen ownership guard rejects the same hostname: old admitted job
+`fe14c634-b415-41a9-8ebe-eb9b416308f5` retains HELD generation-1 reservation;
+`check_onboarding_ownership` raises `a provisioning job owns this hostname`.
+The product retry path cannot release admitted/reconciliation-required failures.
+No database/hostname workaround performed. Root CA helper/actual-path TLS/hash and
+downstream gates were not executed in this second session. VM stopped/media empty;
+no new acceptance services/access created. Details:
+`FULL_MVP_FRESH_RC_SECOND_ACCEPTANCE_2026-11-23.md`.
+Next prerequisite is a supported auditable reconciliation/release path, not another
+blind dispatch or a rearm. Any product fix requires a new candidate approval.
+
 ### Authorized fresh acceptance outcome — 2026-11-23
 
 Operator approved local acceptance of
