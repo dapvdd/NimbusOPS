@@ -39,8 +39,81 @@ def test_list_templates_lists_approved_nginx(client):
     keys = [t["key"] for t in body["templates"]]
     assert "nginx-demo" in keys
     tmpl = next(t for t in body["templates"] if t["key"] == "nginx-demo")
-    assert tmpl["image"].startswith("nginx:")
+    assert tmpl["image"] == "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
     assert tmpl["is_approved"] is True
+
+
+def test_seed_upgrades_legacy_catalog_image_idempotently(client, db_session):
+    from backend.app.models import DeploymentTemplate
+    from backend.app.services.deployments import seed_templates
+
+    template = db_session.get(DeploymentTemplate, "nginx-demo")
+    template.image = "nginx:1.27-alpine"
+    db_session.commit()
+    seed_templates(db_session)
+    seed_templates(db_session)
+    db_session.refresh(template)
+    assert template.image == "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+
+
+@pytest.mark.parametrize("image", [
+    "nginx:1.27-alpine",
+    "nginx@sha256:" + "0" * 64,
+    "nginx@sha256:broken",
+    "busybox:latest",
+])
+def test_deploy_rejects_catalog_image_outside_pinned_contract(client, online_host, db_session, image):
+    from backend.app.models import DeploymentTemplate
+
+    template = db_session.get(DeploymentTemplate, "nginx-demo")
+    template.image = image
+    db_session.commit()
+    response = deploy(client, online_host[0])
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_TEMPLATE"
+
+
+def test_normal_deploy_delivers_pinned_image_accepted_by_agent(client, online_host, monkeypatch):
+    from agent.nimbusops_agent.docker_exec import DockerExecutor
+    from agent.tests.test_docker_exec import FakeRunner
+
+    host_id, token = online_host
+    assert deploy(client, host_id).status_code == 202
+    response = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token))
+    command = response.json()["commands"][0]
+    image = "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+    assert command["template"]["image"] == image
+    runner = FakeRunner([(0, "29.0", ""), (0, "", ""), (0, "container", ""), (0, "Up 1 second", "")])
+    executor = DockerExecutor(runner=runner)
+    monkeypatch.setattr(executor, "probe_http", lambda port: True)
+    assert executor.execute(command)["status"] == "SUCCEEDED"
+    assert ["docker", "pull", image] in runner.calls
+    assert next(argv for argv in runner.calls if argv[:2] == ["docker", "run"])[-1] == image
+
+
+@pytest.mark.parametrize("operation", ["start", "stop", "restart"])
+def test_legacy_tracked_deployment_lifecycle_still_queues_and_claims(client, online_host, db_session, operation):
+    from backend.app.models import DeploymentTemplate, ManagedDeployment
+    from backend.tests.test_docker_authz import _login_admin, _patch_docker
+
+    host_id, token = online_host
+    admin = _login_admin(client)
+    _patch_docker(client, admin, host_id, True)
+    template = db_session.get(DeploymentTemplate, "nginx-demo")
+    template.image = "nginx:1.27-alpine"
+    deployment = ManagedDeployment(host_id=host_id, template_key="nginx-demo",
+                                   container_name="nimbusops-legacy-tracked")
+    db_session.add(deployment)
+    db_session.commit()
+    deployment_id = deployment.id
+    response = client.post(f"/api/v1/applications/{deployment_id}/{operation}",
+                           headers={"Authorization": f"Bearer {admin}"})
+    assert response.status_code == 202, response.text
+    command = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]
+    assert command["op_type"] == operation.upper()
+    assert command["deployment_id"] == deployment_id
+    assert command["template"]["container_name"] == "nimbusops-legacy-tracked"
+    assert command["template"]["image"] == "nginx:1.27-alpine"
 
 
 def test_nginx_demo_template_uses_stageb_host_port(client):

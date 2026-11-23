@@ -32,8 +32,11 @@ MANAGED_PREFIX = "nimbusops-"
 LABEL_MANAGED = "nimbusops.managed=true"
 LABEL_DEPLOYMENT = "nimbusops.deployment"
 
-# Approved images the agent will run, double-checking upstream approval.
-APPROVED_IMAGES = {"nginx:1.27-alpine"}
+# Same product contract as the backend catalog: the approved linux/amd64
+# platform manifest. Exact matching rejects tags, other digests and aliases.
+APPROVED_IMAGES = frozenset(
+    {"nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"}
+)
 
 # Deployment safety ceilings (fixed argv; never operator-tunable via payload).
 CPU_LIMIT = "0.25"
@@ -259,7 +262,7 @@ class DockerExecutor:
         key = template.get("key", "")
         image = template.get("image", "")
         name = template.get("container_name", "")
-        if key != "nginx-demo" or image not in APPROVED_IMAGES:
+        if key != "nginx-demo" or not isinstance(image, str) or image not in APPROVED_IMAGES:
             raise ManagedResourceError(
                 f"template {key!r} / image {image!r} not approved"
             )
@@ -293,7 +296,7 @@ class DockerExecutor:
                 ),
             }
 
-        # 1. Pull (explicit image tag; bounded output).
+        # 1. Pull the exact approved platform manifest (bounded output).
         code, _, err = self._run(["docker", "pull", image])
         if code != 0:
             return {

@@ -35,6 +35,10 @@ TERMINAL = ("SUCCEEDED", "FAILED", "UNKNOWN")
 
 OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART")
 
+# Product contract: Docker Hub's linux/amd64 platform manifest, not a mutable
+# tag or multi-platform index. Keep the independently packaged agent aligned.
+NGINX_IMAGE = "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -107,15 +111,20 @@ def seed_templates(db: Session) -> None:
             "key": "nginx-demo",
             "name": "Nginx Demo",
             "description": "Deterministic single-container Nginx serving the default page.",
-            "image": "nginx:1.27-alpine",
+            "image": NGINX_IMAGE,
             "container_port": 80,
             "host_port": 18080,
             "is_approved": True,
         },
     ]
     for t in approved:
-        if db.get(DeploymentTemplate, t["key"]) is None:
+        existing = db.get(DeploymentTemplate, t["key"])
+        if existing is None:
             db.add(DeploymentTemplate(**t))
+        else:
+            # Upgrade the catalog only: tracked container names, ownership and
+            # operation history remain intact for legacy lifecycle operations.
+            existing.image = t["image"]
     db.commit()
 
 
@@ -131,7 +140,12 @@ def list_templates(db: Session) -> list[DeploymentTemplate]:
 
 def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
     tmpl = db.get(DeploymentTemplate, key)
-    if tmpl is None or not tmpl.is_approved:
+    if (
+        tmpl is None
+        or not tmpl.is_approved
+        or tmpl.key != "nginx-demo"
+        or tmpl.image != NGINX_IMAGE
+    ):
         raise ApiError(422, ErrorCode.INVALID_TEMPLATE, f"template {key!r} is not an approved template")
     return tmpl
 

@@ -11,7 +11,7 @@ from agent.nimbusops_agent.docker_exec import DockerExecutor
 
 TEMPLATE = {
     "key": "nginx-demo",
-    "image": "nginx:1.27-alpine",
+    "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
     "container_port": 80,
     "host_port": 18080,
     "container_name": "nimbusops-nginx-demo-abc12345",

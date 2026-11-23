@@ -17,7 +17,7 @@ from agent.nimbusops_agent.docker_exec import (
 
 NGINX_TEMPLATE = {
     "key": "nginx-demo",
-    "image": "nginx:1.27-alpine",
+    "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
     "container_port": 80,
     "host_port": 8080,
     "container_name": "nimbusops-nginx-demo-abc12345",
@@ -71,7 +71,7 @@ def test_default_host_port_matches_template_catalog():
             "deployment_id": "dep-1",
             "template": {
                 "key": "nginx-demo",
-                "image": "nginx:1.27-alpine",
+                "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
                 "container_port": 80,
                 "container_name": "nimbusops-nginx-demo-abc12345",
             },

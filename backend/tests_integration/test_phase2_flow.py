@@ -206,7 +206,7 @@ def test_full_deploy_flow_real_agent_real_backend(server, identity):
     finally:
         sender.close()
     assert ex.executed and ex.executed[0]["id"] == op_id
-    assert ex.executed[0]["template"]["image"] == "nginx:1.27-alpine"
+    assert ex.executed[0]["template"]["image"] == "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
 
     # 3. Backend persisted the agent's evidence.
     status, op = http_get(f"/api/v1/operations/{op_id}")
@@ -329,7 +329,7 @@ def test_duplicate_deploy_single_execution(server, identity):
     cmd = {"id": b1["operation_id"], "deployment_id": b1["deployment_id"], "host_id": host_id,
            "op_type": "DEPLOY", "status": "RUNNING", "created_at": "", "updated_at": "",
            "completed_at": None, "result": None, "error_code": None, "error_message": None,
-           "template": {"key": "nginx-demo", "image": "nginx:1.27-alpine", "container_port": 80,
+           "template": {"key": "nginx-demo", "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8", "container_port": 80,
                         "host_port": 18080, "container_name": b1["container_name"]}}
     sender2 = authorized_sender(host_id, token)
     ex2 = MockDockerExecutor()
