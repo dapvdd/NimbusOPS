@@ -3,9 +3,15 @@
 ## Verdict: BLOCKED — local integration partially verified
 
 This program implements and validates development changes; it does not convert
-synthetic results into real-host acceptance. No main merge, push, deployment,
-root installer, Docker Engine operation or historical acceptance mutation occurred.
-Exact final test totals are recorded below when coordinator verification finishes.
+synthetic results into real-host acceptance. Integration branch was previously
+pushed; no main merge or staging/production deployment occurred. Real installer
+and Engine functional checks now exist on the authorized **reused** VM. Fresh-host
+acceptance is still open. Current documentation edits remain local.
+
+Actual tested software: `c8948098825aced60f07db9be69ce1b6ed5e2950`.
+Continuation byte-compared 339 frozen runtime files with the matching Git archive
+(0 differences). Historical and current VM UUIDs match: Ubuntu_Server is not an
+independent guest. New state directories/database do not satisfy fresh-host proof.
 
 ## Repository reconciliation and baseline
 
@@ -110,11 +116,45 @@ SIGKILL can lose phase evidence, but admission still forbids redispatch.
 
 ## Remaining blockers
 
+### Real VM progress — 2026-11-23
+
+Operator authorized reuse and administrative access to dedicated `Ubuntu_Server`.
+Frozen candidate `c8948098825aced60f07db9be69ce1b6ed5e2950` was exercised against
+new isolated state, preserving historical evidence. New Zero-Touch job
+`e8b8795b-e7e7-4b64-8d1b-8fb51ed6d25a` SUCCEEDED with installer/transport exit 0
+and fresh real telemetry. Unprivileged systemd identity, service restart, bounded
+network interruption/reconnection and temporary sudo revocation were verified.
+Real Engine executor lifecycle/limits/ownership checks passed; integrated HTTPS
+agent queue DEPLOY and process-restart pending-result delivery were exercised.
+Initial queue deployment HTTP probe was false; later independent probe returned
+200. Owned containers removed and temporary Docker privileges revoked.
+
+This supersedes earlier statements of no live installer/Engine execution and no
+authorization, not the release verdict. See `FULL_MVP_VM_ACCEPTANCE_2026-11-23.md`
+for precise scope, harness adaptations, results and remaining acceptance gaps.
+Continuation closed functional backend restart/pending-operation recovery, queued
+DEPLOY/STOP/START/RESTART with Engine/events/inventory/UI correlation, and real
+interrupted result transport followed by claim-generation 1→2→3 redelivery.
+Redelivered operation `b7b41554-2bef-48a0-935b-4fbe69c1b1a1` synchronized SUCCEEDED
+with exactly one executor invocation and an empty journal. POSIX selection 30 passed.
+New owned container removed, temporary Docker access revoked, test rules absent,
+claim timeout restored to 600. Detailed evidence and timing are in the VM ledger
+and `FULL_MVP_VM_CONTINUATION_EVIDENCE_2026-11-23.json`.
+Fresh-host gate and final release sign-off remain open. Dashboard reported UTC
+timestamps show a seven-hour discrepancy; no product patch has been made. Verdict
+stays BLOCKED, with functional real-VM evidence rather than fresh-host acceptance.
+Final independent evidence review supports the three functional scenarios, no
+Critical findings, but retains Important fresh-host, dashboard UTC parsing and
+uncalibrated cross-host clock findings. Timestamp values are source-specific;
+exact cross-host timing is not proven. Sanitized JSON has no observed credentials.
+
 ### P0 release gates
-- No newly authorized successful real Ubuntu Zero-Touch acceptance.
-- No real-host service/enrollment/heartbeat/telemetry and restart proof.
-- No authorized actual Docker Engine lifecycle/isolation/reconciliation proof;
-  Docker executable is absent in this Windows environment.
+- Fresh-host acceptance remains open: successful authorized Zero-Touch/service/
+  telemetry/Engine results are functional evidence on the reused historical guest.
+- Continuation's three functional scenarios passed; this does not waive fresh-host
+  acceptance or the dashboard timestamp review finding.
+- Calibrate backend/guest clocks for exact cross-host chronology; current evidence
+  supports state/event correlation, not precise inter-host latency claims.
 
 ### P1 before staging acceptance/sign-off
 - Final independent review and full local regression closure are recorded; real-host evidence below is still mandatory.
@@ -134,7 +174,7 @@ SIGKILL can lose phase evidence, but admission still forbids redispatch.
 
 ## Recommended release action
 
-Keep this branch local. Complete any unresolved local findings, freeze its final
-SHA, then approve the single consolidated fresh-infrastructure request in the
-operator runbook. Only successful mandatory evidence may advance the verdict to
-FULL_MVP_RC_READY; staging deployment itself remains a separate approval.
+Keep current evidence edits local pending completion/review. Preserve tested SHA
+and record any replacement candidate explicitly. Complete fresh-host and other
+mandatory gates before FULL_MVP_RC_READY; staging deployment remains a separate
+approval. Do not reinterpret VM reuse authorization as fresh-host independence.
