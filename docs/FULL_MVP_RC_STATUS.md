@@ -2,6 +2,36 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### Authorized fresh acceptance outcome — 2026-11-23
+
+Operator approved local acceptance of
+`86f642e8e5b1151055b7d50578ec553fbbc3c03a`, including image/executor/proxy sign-off.
+**Zero-Touch FAIL**: fresh job `fe14c634-b415-41a9-8ebe-eb9b416308f5`,
+installer/transport exit 2, no enrollment. Target policy used operator-owned CA
+path; frozen installer correctly rejects non-root-controlled trust paths. Seven
+wrapper phases reached INSTALLER_STARTED; job remains VERIFYING with
+RECONCILIATION_REQUIRED. Failed evidence is retained; no replay/rearm performed.
+
+| Fresh gate | Outcome |
+| --- | --- |
+| Approved frozen source/artifact and guest identity | PASS recheck; 11 packaged source files, guest TLS health/hash match |
+| Operator image/executor/proxy sign-off | GRANTED for local session only |
+| Prerequisites | Docker 29.1.3/Python venv installed on new guest |
+| Zero-Touch / SUCCEEDED / enrollment / non-root telemetry | FAIL: CA path ownership preparation error, exit 2, no Host row |
+| Real queue lifecycle / Engine isolation / inventory / HTTP probe | BLOCKED by failed enrollment; no executor created/container deployed |
+| Agent/backend recovery / pending same-ID / journal redelivery | BLOCKED; not substituted with historical or mocked results |
+| Backend–guest clock / real timestamp/probe dashboard | INCOMPLETE; preliminary Windows–guest samples not sufficient |
+| TLS/proxy negatives | PARTIAL: untrusted CA and wrong SNI rejected, protected GETs 401 |
+| Temporary sudo / executor access | Both sudo grants removed; launcher/control/arbitrary sudo denied; executor never created |
+| Final cleanup | Prep unit explicitly disabled; token revoked, DB backup integrity OK; VM poweroff/media empty; backend/proxy/tunnel/relay stopped |
+
+Evidence and cleanup record: `FULL_MVP_FRESH_RC_ACCEPTANCE_2026-11-23.md`.
+The previous preparation table below predates this authorized failed attempt.
+Next action requires a corrected **root-controlled CA policy and new explicit
+action authorization**; never rearm this spent launcher or replay this job.
+No push/merge/deploy. Synthetic demo remains available via
+`FULL_MVP_LOCAL_DEMO_2026-11-23.md`; its existing 19/19 result is not fresh acceptance.
+
 ### Pinned fresh RC update — 2026-11-23
 
 Policy commit `5dbc027087662d23e4dd0e4c31541cf27f34beb7`; artifact/pins commit
