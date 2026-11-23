@@ -139,9 +139,8 @@ function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmitted
   );
 }
 
-function AppStateBadge({ app }: { app: ManagedApp }) {
+function OperationBadge({ app }: { app: ManagedApp }) {
   const op = app.last_operation;
-  const state = app.container_state;
 
   if (!op) {
     return <span className="text-xs text-ink-400">No operations yet</span>;
@@ -170,22 +169,26 @@ function AppStateBadge({ app }: { app: ManagedApp }) {
       </span>
     );
   }
-  // SUCCEEDED: show real container state.
-  if (state === "RUNNING") {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-signal-ok">
-        <span className="h-1.5 w-1.5 rounded-full bg-signal-ok" />
-        Running{app.http_ok === false ? " (HTTP check failing)" : ""}
+  const operationName = op.op_type.charAt(0) + op.op_type.slice(1).toLowerCase();
+  return <span className="text-xs text-signal-ok">{operationName} succeeded</span>;
+}
+
+function AppStateBadge({ app }: { app: ManagedApp }) {
+  const state = app.container_state;
+  const container = state === "RUNNING" ? "Running" : state === "EXITED" ? "Stopped"
+    : !state || state === "NOT_REPORTED" ? "State not reported yet" : state;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <OperationBadge app={app} />
+      <span className="text-ink-500">·</span>
+      <span className="text-ink-300">Container: {container}</span>
+      <span className="text-ink-500">·</span>
+      <span className="text-ink-300">
+        Last HTTP probe: {app.http_ok === true ? "Passed" : app.http_ok === false ? "Failed" : "No result"}
+        {typeof app.http_ok === "boolean" ? " (probe time unavailable)" : ""}
       </span>
-    );
-  }
-  if (state === "EXITED") {
-    return <span className="text-xs text-ink-300">Stopped</span>;
-  }
-  if (state === "NOT_REPORTED" || state === null) {
-    return <span className="text-xs text-ink-400">State not reported yet</span>;
-  }
-  return <span className="text-xs text-ink-300">{state}</span>;
+    </div>
+  );
 }
 
 function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
@@ -427,7 +430,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
             )}
             {activeOp.status === "SUCCEEDED" && (
               <p className="mt-1 text-xs text-signal-ok" data-testid="op-success">
-                Succeeded{activeOp.result?.http_ok === true ? " — application responding" : " — see reported container state below"}
+                Succeeded — see reported container state and last HTTP probe below
                 {typeof activeOp.result?.app_url === "string" && (
                   <>
                     {" "}

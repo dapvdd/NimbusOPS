@@ -292,6 +292,34 @@ function renderView() {
 }
 
 describe("Applications — rendering", () => {
+  it.each([true, false, null])("separates operation, container and last probe (%s)", async httpOk => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({ applications: [{ ...runningApp, http_ok: httpOk }], count: 1 }));
+    }));
+    renderView();
+    const row = await screen.findByTestId("app-row");
+    expect(row).toHaveTextContent("Deploy succeeded");
+    expect(row).toHaveTextContent("Container: Running");
+    expect(row).toHaveTextContent(httpOk === null ? "Last HTTP probe: No result" : `Last HTTP probe: ${httpOk ? "Passed" : "Failed"}`);
+    if (httpOk !== null) expect(row).toHaveTextContent("probe time unavailable");
+    expect(row).not.toHaveTextContent("HTTP check failing");
+    expect(row).not.toHaveTextContent("application responding");
+  });
+
+  it.each(["FAILED", "QUEUED"])("does not hide reported state/probe behind %s operation", async status => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({ applications: [{ ...runningApp, last_operation: { ...runningApp.last_operation, status } }], count: 1 }));
+    }));
+    renderView();
+    const row = await screen.findByTestId("app-row");
+    expect(row).toHaveTextContent("Container: Running");
+    expect(row).toHaveTextContent("Last HTTP probe: Passed");
+  });
+
   it("renders loading state first", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderView();

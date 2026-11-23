@@ -2,6 +2,29 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### New local candidate preparation (after historical checkpoint)
+
+Historical evidence below remains bound to `c8948098825aced60f07db9be69ce1b6ed5e2950`
+and is preserved verbatim in checkpoint commit `08b906d`. The subsequent local
+frontend patch corrects UTC/age parsing and separates operation/container/last
+HTTP probe wording. It does not supersede historical runtime evidence.
+
+| Gate | New patch result | Tested scope |
+| --- | --- | --- |
+| Timestamp regression UTC / Asia/Jakarta | PASS: 8 / 8 | Local patched source, explicit offsets and equivalent ages |
+| Applications targeted regressions | PASS: 37 | Local patched source; separate status meanings |
+| Frontend suite / type check / build | PASS: 241 / exit 0 / exit 0 | Local patched source |
+| Changed-view Chromium | PASS: 6 scenarios | Mocked API, UTC/Jakarta, desktop only |
+| Fresh-context scoped code review | No Critical/Important | Frontend patch only |
+| Independent guest | IN PROGRESS | New UUID/disk; installed identity/host key not yet verified |
+| Immutable image enforcement | BLOCKED | Backend/agent allowlist still literal mutable tag |
+| Fresh-host privileged gates / clock calibration / sign-off | NOT RUN | Separate authorization required |
+
+The full local patch commit SHA is reported after committing; no new live runtime
+SHA is claimed. See `FULL_MVP_CANDIDATE_PREPARATION_2026-11-23.md` for verification,
+guest identity, registry digest, remaining blockers and incomplete authorization
+packet. No push, merge, deploy or privileged acceptance in this batch.
+
 This program implements and validates development changes; it does not convert
 synthetic results into real-host acceptance. Integration branch was previously
 pushed; no main merge or staging/production deployment occurred. Real installer
