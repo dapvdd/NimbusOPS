@@ -55,6 +55,19 @@ These are preparation facts only: **no live acceptance gate is PASS**. Release r
 `BLOCKED` until the packet is approved, the new guest/preflight gates pass, all live
 gates and cleanup are evidenced, and release review is complete.
 
+### Preparation-only approval executed — isolated guest blocked before preflight
+
+Preparation-only approval was granted on 2026-11-23. A new VM
+`NimbusOPS-Isolated-RC-20261123` (`4daca95f-227c-4900-9ab0-816ae0b86ec6`) was created
+and Ubuntu 24.04.5 amd64 installed from the official local ISO; identity, IP, CA
+staging and TLS/hash proof from the guest are **not complete**. TCP/22 is unreachable
+after two installs, console login is rejected despite a verified password hash, and
+a stable recovery/root shell was not obtained within the 90-minute cap. No job,
+token, launcher, backend, database, privilege grant or container was created; no
+admission was attempted. The new VM is powered off with its disk preserved. Old VM,
+database, failed job, HELD ownership, spent launcher and evidence are untouched.
+Full facts and the remaining options: `FULL_MVP_ISOLATED_PREP_2026-11-23.md`.
+
 ### Second authorized session — admission blocker
 
 Same-guest acceptance was reauthorized for frozen `86f642e` with preserved database.
