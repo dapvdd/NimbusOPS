@@ -57,6 +57,23 @@ gates and cleanup are evidenced, and release review is complete.
 
 ### Latest isolated session — admission held, interrupted preparation
 
+**2026-11-24 follow-up (authorization 13:37:03 +07:00):** user explicitly
+confirmed the complete identity addendum and authorized <=45-minute preparation
+plus conditional acceptance. No extra identity approval is pending. Follow-up
+normal boots intermittently delayed with clocksource/raid6 trace evidence; a later
+normal boot reached running with 0 failed units but journal reported realtime
+clock jumped backwards relative to prior entry. Two real backend-host-bracketed
+20-sample sets measured rescue/multi-user offset -156.337484 +/-0.271534 s and
+subsequent normal-boot offset -70.246456 +/-0.269015 s. No invented numeric skew
+threshold; interboot continuity and full live guest preflight remain unproved.
+Acceptance NOT STARTED; no job/token/launcher. See
+`FULL_MVP_ISOLATED_FOLLOWUP_2026-11-24.md` for raw-evidence references, bounded
+session and cleanup results. Historical INSTALL_ADMITTED disposition unchanged.
+Follow-up cleanup: session key revoked with live publickey denial, Docker/containerd
+inactive, SSH stopped, guest clean poweroff 14:14:59 +07:00. Owned controller PIDs
+absent/ports closed; final online backup integrity ok and all admission counts zero;
+53 evidence files hashed/reverified. Acceptance unstarted, release still BLOCKED.
+
 **2026-11-24 bounded continuation update:** same existing VM/disk, session began
 12:50:11 +07:00, 45-minute cap. Console/SSH machine-ID bytes matched on the same
 boot: `61785f842e364f7da14ddc4c09347276`; previous `…03347276` was OCR error.
