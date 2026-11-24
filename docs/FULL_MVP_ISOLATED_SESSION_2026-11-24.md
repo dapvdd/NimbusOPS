@@ -2,6 +2,13 @@
 
 Candidate: `86f642e8e5b1151055b7d50578ec553fbbc3c03a`. Release: **BLOCKED**.
 
+Follow-up: user authorized a new <=45-minute preparation/cleanup session starting
+12:50:11 +07:00. Complete observed identity, image readiness and cleanup results
+are in `FULL_MVP_ISOLATED_IDENTITY_ADDENDUM_2026-11-24.md`. Identity discrepancy
+resolved as OCR error; exact-pin Engine pull passed; previous key revoked/denied;
+guest cleanly powered off at 13:13:25. Boot instability remains unresolved.
+The original interrupted-session ledger below is retained as historical evidence.
+
 ## Authorization and progress ledger
 
 - User authorized additional preparation (maximum 90 minutes) and one conditional

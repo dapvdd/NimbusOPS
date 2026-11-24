@@ -57,6 +57,22 @@ gates and cleanup are evidenced, and release review is complete.
 
 ### Latest isolated session — admission held, interrupted preparation
 
+**2026-11-24 bounded continuation update:** same existing VM/disk, session began
+12:50:11 +07:00, 45-minute cap. Console/SSH machine-ID bytes matched on the same
+boot: `61785f842e364f7da14ddc4c09347276`; previous `…03347276` was OCR error.
+Normal boot reached running but clocksource warning persisted; later rescue again
+showed task traces/implausible raid6 rates. Root cause unproved; stability BLOCKED.
+Guest verified registry digest/config linux/amd64 and Docker Engine exact-pin pull
+and inspect. No container, executor grant, job, token or launcher created.
+Old temporary key removed; fresh strict-key attempt denied with publickey while
+sshd listening. Temporary network restored, Docker/containerd/SSH stopped, guest
+cleanly powered off at 13:13:25 +07:00; controller ports absent, DB all zero,
+online backup integrity ok. Full identity addendum and remaining boundaries:
+`FULL_MVP_ISOLATED_IDENTITY_ADDENDUM_2026-11-24.md`.
+Await explicit addendum confirmation; boot stability and historical release finding
+remain blockers. Earlier unresolved cleanup/identity statements below describe
+the interrupted session, superseded only by this bounded continuation evidence.
+
 Additional preparation and conditional acceptance were authorized on 2026-11-24
 for frozen `86f642e`. Official SSH installation, strict-key login and actual
 backend/proxy TLS/artifact preflight passed. Exact helper blob `aeaa45c3…` was
