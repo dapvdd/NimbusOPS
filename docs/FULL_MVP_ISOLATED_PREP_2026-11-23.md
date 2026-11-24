@@ -61,10 +61,72 @@ could not be satisfied with the local guest-access configuration.
 - Release remains `BLOCKED`. The historical `INSTALL_ADMITTED` reconciliation finding
   remains open and is not addressed by this partial preparation.
 
-## Next decision required
+## Additional 30-minute preparation session (2026-11-24, 07:59–08:21 local)
 
-Preparation cannot be called complete. Options: authorize a bounded continuation to
-repair guest access (inspect account/shadow state, establish sshd or a reliable root
-shell, then run the CA/TLS/hash preflight), or abandon this guest and choose the
-auditable reconciliation-fix route, which requires a new frozen SHA and approval.
-Acceptance itself still requires a separate explicit approval.
+A second, explicitly approved preparation session of at most 30 minutes was executed
+on the same VM and the same preserved disk. No reinstall, clone, snapshot, new VM or
+cloud spend occurred. The virtual DVD holding the installer ISO was detached only to
+clear a `VERR_SHARING_VIOLATION` on boot; the VM then booted from the existing disk.
+
+### Console access and guest identity
+
+- A stable root shell was obtained through the official Ubuntu recovery path:
+  GRUB → Advanced options → recovery mode → `root` → `Press Enter for maintenance`.
+- `passwd -S rcisolated` returned `rcisolated P 2026-11-23 0 33333 7 -1`: an active
+  password, not locked or expired. The earlier console rejection was an input-path
+  problem, not a disabled account.
+- `cat /etc/machine-id` → `61785f842e364f7da14ddc4c03347276`.
+- `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` →
+  `256 SHA256:WORw5DO8tav95RLFrogjAgWlWAV6dVGyuvmfTxk7ftg root@nimbusops-isolated-rc (ED25519)`.
+  This value was returned as raw bytes from the guest, not read through screen OCR.
+- Guest interface `enp0s3` holds `192.168.56.108/24`.
+
+### sshd finding and why the Windows/WSL path was not tested
+
+- `systemctl is-active ssh` → `inactive`; `test -x /usr/sbin/sshd` → `SSHD_MISSING`.
+  There is no listener on TCP/22 inside the guest. Per the approved instruction, the
+  Windows and WSL TCP path was therefore **not** re-tested.
+- The autoinstall post-install command could not install `openssh-server`. In this
+  session the NAT adapter `enp0s8` had no DHCP client (`dhclient` absent) and its
+  gateway `10.0.2.2` did not answer; installing the package was not possible within
+  the cap. Guest-to-host HTTP over host-only `192.168.56.1` did work (status 200).
+
+### Preflight result — PASS (transport-only, no backend)
+
+Files were fetched by the guest from a temporary host-only HTTP server and the results
+were posted back as raw bytes, avoiding screen OCR.
+
+- CA staged at `/etc/nimbusops-acceptance/isolated-rc/ca.pem`, directory `UID 0`,
+  `MODE 0o755`, with the root-controlled ancestors required by the frozen helper.
+- Frozen helper downloaded with SHA256 `bd9b599a27cd91000115efc4b04c30e1c38f1e52ed6461c0453167e7ddde1e97`
+  (identical to the frozen runtime copy under WSL) and executed as
+  `python3 prepare-ca.py /etc/nimbusops-acceptance/isolated-rc/ca.pem` → exit code `0`.
+- Frozen artifact downloaded with SHA256
+  `4d9e74a16b5b86d813939daf1a9859806dc2d2d9d53a5ba99c255495d0a5460e`.
+- A guest-local TLS endpoint on `https://localhost:22444`, using a certificate signed
+  by the staged CA, returned `TLS_OK /api/v1/health 200` and
+  `TLS_OK /releases/nimbusops-agent-1.0.0rc2-fullmvp3-ubuntu24.04-amd64.tar.gz 200`
+  with the same frozen artifact SHA256 above. This is **transport preflight only**: it
+  proves CA path validation, TLS trust and artifact integrity from inside the guest;
+  it is not a live backend deployment or an acceptance gate.
+
+### Boundaries honoured
+
+- No job, bootstrap token, launcher, backend, database, CA for a backend, privilege
+  grant, executor or container was created. No admission was attempted.
+- The temporary host HTTP/POST servers were stopped; host ports 8000 and 8001 are free.
+  The VM is powered off with the same disk UUID
+  `a3313c03-ae5f-4563-a837-0ebdddc93cd1` preserved.
+- Old VM, database, failed job `fe14c634-b415-41a9-8ebe-eb9b416308f5`, HELD
+  generation-1 ownership, spent launcher and all historical evidence remain untouched.
+- Release remains `BLOCKED`. The historical `INSTALL_ADMITTED` reconciliation finding
+  is still open, and acceptance still requires a separate explicit approval.
+
+## Remaining decision
+
+Preparation preflight is now complete, but live acceptance is not authorized and no
+acceptance gate has run. The open choices are to approve one bounded acceptance
+session for this isolated guest (with sshd installation still to be solved), or to
+abandon this guest and pursue the auditable reconciliation-fix route, which needs a
+new frozen SHA and approval. Any acceptance must preserve the old evidence and keep
+`BLOCKED` until all gates, cleanup and release review pass.

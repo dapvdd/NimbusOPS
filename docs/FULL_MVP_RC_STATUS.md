@@ -55,18 +55,24 @@ These are preparation facts only: **no live acceptance gate is PASS**. Release r
 `BLOCKED` until the packet is approved, the new guest/preflight gates pass, all live
 gates and cleanup are evidenced, and release review is complete.
 
-### Preparation-only approval executed — isolated guest blocked before preflight
+### Preparation-only approval executed — isolated guest preflight PASS
 
 Preparation-only approval was granted on 2026-11-23. A new VM
 `NimbusOPS-Isolated-RC-20261123` (`4daca95f-227c-4900-9ab0-816ae0b86ec6`) was created
-and Ubuntu 24.04.5 amd64 installed from the official local ISO; identity, IP, CA
-staging and TLS/hash proof from the guest are **not complete**. TCP/22 is unreachable
-after two installs, console login is rejected despite a verified password hash, and
-a stable recovery/root shell was not obtained within the 90-minute cap. No job,
-token, launcher, backend, database, privilege grant or container was created; no
-admission was attempted. The new VM is powered off with its disk preserved. Old VM,
-database, failed job, HELD ownership, spent launcher and evidence are untouched.
-Full facts and the remaining options: `FULL_MVP_ISOLATED_PREP_2026-11-23.md`.
+and Ubuntu 24.04.5 amd64 installed from the official local ISO. A first session
+ended before preflight because console access was unstable. A second, explicitly
+approved 30-minute session on 2026-11-24 obtained a root shell through the official
+Ubuntu recovery path and completed the transport preflight inside the guest:
+machine ID `61785f842e364f7da14ddc4c03347276`, ED25519 fingerprint
+`SHA256:WORw5DO8tav95RLFrogjAgWlWAV6dVGyuvmfTxk7ftg`, root-controlled CA staging,
+frozen helper (`bd9b599a…`) exit 0, and TLS health plus frozen artifact SHA256
+`4d9e74a1…` over `https://localhost:22444`. This is **transport preflight only**,
+not a live backend or acceptance gate. `openssh-server` is absent (`SSHD_MISSING`,
+ssh inactive), so no TCP/22 listener exists and the Windows/WSL path was not tested.
+No job, token, launcher, backend, database, privilege grant or container was created;
+no admission was attempted. The VM is powered off with its disk preserved; temporary
+host servers were stopped. Old VM, database, failed job, HELD ownership, spent
+launcher and evidence are untouched. Facts: `FULL_MVP_ISOLATED_PREP_2026-11-23.md`.
 
 ### Second authorized session — admission blocker
 
