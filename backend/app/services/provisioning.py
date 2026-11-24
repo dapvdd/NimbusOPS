@@ -4,10 +4,12 @@ import hashlib
 import json
 import time
 from dataclasses import asdict
+from typing import cast
 from uuid import uuid4
 
-from sqlalchemy import false, select, update
+from sqlalchemy import false, func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from ..models import Host
@@ -163,7 +165,7 @@ def confirm_plan(
         )
         .values(consumed_by_job_id=job_id)
     )
-    if claimed.rowcount != 1:
+    if cast(CursorResult[tuple[()]], claimed).rowcount != 1:
         db.rollback()
         if idempotency_key is not None:
             recovered = recover_confirmation(db, actor_id, idempotency_key, digest)
@@ -218,7 +220,7 @@ def confirm_plan(
                 released_at=None,
             )
         )
-        if reserved.rowcount != 1:
+        if cast(CursorResult[tuple[()]], reserved).rowcount != 1:
             db.rollback()
             raise ValueError("TARGET_ALREADY_RESERVED")
     db.add(
@@ -283,4 +285,147 @@ def release_for_retry(
         )
         .values(disposition="RELEASED", released_at=now_ms())
     )
-    return result.rowcount == 1
+    return cast(CursorResult[tuple[()]], result).rowcount == 1
+
+
+def reconcile_admitted_failure(db: Session, job_id: str, actor_id: str) -> str:
+    """Close a proven failed installer, never replay it or erase its history.
+
+    SQLite/local-storage only, like the worker. Exclude dispatch/reconciliation
+    with the worker lock, then fence confirmation and enrollment with the shared
+    SQLite writer reservation before reading any decision-making state.
+    No client-supplied assertion can substitute for persisted wrapper evidence.
+    """
+    from datetime import UTC, datetime
+
+    from sqlalchemy.engine import Engine
+
+    from ..models import BootstrapToken
+    from ..provisioning.worker import worker_lock
+    from .enrollment import normalize_hostname
+
+    bind = db.get_bind()
+    database = str(bind.url if isinstance(bind, Engine) else bind.engine.url)
+    with worker_lock(database) as acquired:
+        if not acquired:
+            raise ValueError("INSTALLER_OR_WORKER_ACTIVE")
+        db.execute(
+            update(ProvisioningOwnership)
+            .where(false())
+            .values(generation=ProvisioningOwnership.generation)
+        )
+        db.expire_all()
+        job = db.get(ProvisioningJob, job_id)
+        if job is None or job.requester_id != actor_id:
+            raise ValueError("JOB_NOT_FOUND")
+        previous = db.scalar(
+            select(ProvisioningEvent).where(
+                ProvisioningEvent.job_id == job.id,
+                ProvisioningEvent.code == "RECONCILED_NO_ENROLLMENT",
+            )
+        )
+        if previous is not None:
+            # Idempotent even after ownership has moved to a replacement job.
+            db.commit()
+            return job.target_id
+        plan = json.loads(job.plan_json)
+        token = (
+            db.get(BootstrapToken, plan.get("bootstrap_token_id"))
+            if plan.get("bootstrap_token_id")
+            else None
+        )
+        owner = db.get(ProvisioningOwnership, job.target_id)
+        target = db.get(ProvisioningTarget, job.target_id)
+        hostname = normalize_hostname(plan.get("hostname", ""))
+        if (
+            job.operation != "INSTALL"
+            or job.step != "INSTALL_ADMITTED"
+            or job.state not in ("VERIFYING", "FAILED")
+            or not job.reconciliation_required
+            or job.expected_host_id is not None
+            or not hostname
+            or token is None
+            or token.hostname != hostname
+            or token.consumed_at is not None
+            or token.consumed_by is not None
+            or owner is None
+            or owner.owner_job_id != job.id
+            or owner.generation != plan.get("ownership_generation")
+            or owner.disposition != "HELD"
+            or owner.host_id is not None
+            or target is None
+            or target.host_id is not None
+            or db.scalar(select(Host.id).where(Host.hostname == hostname)) is not None
+        ):
+            raise ValueError("UNSAFE_RECONCILIATION")
+        outcome = db.scalar(
+            select(ProvisioningEvent)
+            .where(
+                ProvisioningEvent.job_id == job.id,
+                ProvisioningEvent.actor_kind == "WORKER",
+                ProvisioningEvent.code.in_(
+                    (
+                        "INSTALL_COMPLETED",
+                        "INSTALL_TIMED_OUT",
+                        "INSTALL_CANCELLED",
+                        "INSTALL_TRANSPORT_FAILED",
+                    )
+                ),
+            )
+            .order_by(ProvisioningEvent.sequence.desc())
+            .limit(1)
+        )
+        try:
+            detail = json.loads(outcome.safe_detail_json or "{}") if outcome else {}
+        except (ValueError, TypeError):
+            detail = {}
+        status = (
+            detail.get("installer_exit_status") if isinstance(detail, dict) else None
+        )
+        if (
+            outcome is None
+            or outcome.code != "INSTALL_TRANSPORT_FAILED"
+            or type(status) is not int
+            or not 1 <= status <= 254
+            or type(detail.get("transport_exit_status")) is not int
+            or detail["transport_exit_status"] != status
+        ):
+            raise ValueError("INSTALLER_EXIT_NOT_PROVEN")
+        stamp = now_ms()
+        token.revoked_at = token.revoked_at or datetime.now(UTC)
+        if not release_for_retry(db, job.target_id, job.id, owner.generation):
+            raise ValueError("OWNERSHIP_CHANGED")
+        job.state = "FAILED"
+        job.reason_code = "RECONCILED_NO_ENROLLMENT"
+        job.reconciliation_required = False
+        job.dispatch_blocked = True
+        job.completed_at = job.completed_at or stamp
+        job.updated_at = stamp
+        sequence = (
+            db.scalar(
+                select(func.max(ProvisioningEvent.sequence)).where(
+                    ProvisioningEvent.job_id == job.id
+                )
+            )
+            or 0
+        ) + 1
+        db.add(
+            ProvisioningEvent(
+                job_id=job.id,
+                sequence=sequence,
+                at=stamp,
+                actor_kind="OPERATOR",
+                actor_id=actor_id,
+                code="RECONCILED_NO_ENROLLMENT",
+                state="FAILED",
+                step=job.step,
+                safe_detail_json=json.dumps(
+                    {
+                        "evidence_sequence": outcome.sequence,
+                        "ownership_generation": owner.generation,
+                    }
+                ),
+            )
+        )
+        db.commit()
+        return job.target_id

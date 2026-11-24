@@ -18,6 +18,7 @@ from ..services.provisioning import (
     confirm_plan,
     confirmation_hash,
     recover_confirmation,
+    reconcile_admitted_failure,
     retry_plan,
     save_plan,
 )
@@ -237,4 +238,21 @@ def retry(
         target_id = retry_plan(db, job_id, op.id)
     except ValueError:
         raise HTTPException(409, "UNSAFE_RETRY_REQUIRES_RECONCILIATION") from None
+    return {"target_id": target_id, "next": "PREFLIGHT_AND_CONFIRM_REQUIRED"}
+
+
+@router.post("/jobs/{job_id}/reconcile")
+def reconcile(
+    job_id: str,
+    op: Annotated[Operator, Depends(admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    """Release only a product-proven failed, unenrolled installation."""
+    try:
+        target_id = reconcile_admitted_failure(db, job_id, op.id)
+    except ValueError as exc:
+        db.rollback()
+        if str(exc) == "JOB_NOT_FOUND":
+            raise HTTPException(404, "JOB_NOT_FOUND") from None
+        raise HTTPException(409, "UNSAFE_RECONCILIATION") from None
     return {"target_id": target_id, "next": "PREFLIGHT_AND_CONFIRM_REQUIRED"}
