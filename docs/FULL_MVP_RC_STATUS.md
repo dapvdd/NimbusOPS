@@ -55,7 +55,25 @@ These are preparation facts only: **no live acceptance gate is PASS**. Release r
 `BLOCKED` until the packet is approved, the new guest/preflight gates pass, all live
 gates and cleanup are evidenced, and release review is complete.
 
-### Preparation-only approval executed — isolated guest preflight PASS
+### Latest isolated session — admission held, interrupted preparation
+
+Additional preparation and conditional acceptance were authorized on 2026-11-24
+for frozen `86f642e`. Official SSH installation, strict-key login and actual
+backend/proxy TLS/artifact preflight passed. Exact helper blob `aeaa45c3…` was
+verified; earlier `bd9b599a…` is its CRLF checkout representation. Full machine-ID
+binding remains unresolved: raw SSH `61785f842e364f7da14ddc4c09347276` differs from
+prior console OCR transcription `61785f842e364f7da14ddc4c03347276`.
+
+After server restart, resumption at 12:41 exceeded the 09:57 preparation deadline.
+No job/token/launcher was created and acceptance never started. Controller owned
+processes were absent, fresh DB backup integrity is `ok`, with zero jobs, tokens,
+hosts and ownership. Guest is **saved**, not shut down; operator-key revocation,
+denial and guest cleanup remain unverified. Boot clock/kernel anomalies and pinned
+image readiness remain unresolved. Packet requires identity confirmation before
+privileged acceptance. Full ledger/verdict: `FULL_MVP_ISOLATED_SESSION_2026-11-24.md`.
+Release and the historical `INSTALL_ADMITTED` finding remain **BLOCKED**.
+
+### Earlier preparation-only approval — transport-only preflight
 
 Preparation-only approval was granted on 2026-11-23. A new VM
 `NimbusOPS-Isolated-RC-20261123` (`4daca95f-227c-4900-9ab0-816ae0b86ec6`) was created
