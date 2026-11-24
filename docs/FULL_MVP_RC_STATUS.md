@@ -57,6 +57,20 @@ gates and cleanup are evidenced, and release review is complete.
 
 ### Latest isolated session — admission held, interrupted preparation
 
+**2026-11-24 30-minute diagnostic follow-up (baseline c7a5d33):** four normal boot
+IDs/140 backend-host-bracketed samples captured. Warm guest reboots correlate with
+VBox abandoned catch-up debt (98.210 s /39.374 s); cold starts reduce skew but do
+not qualify restart stability. Guest logs explicitly prove timesyncd saved-time
+startup restoration on boot C; NTP packets 0, tsc active. Initial B/D WSL brackets
+also show wall/monotonic discrepancies up to 0.904/0.869 s, included in uncertainty;
+not all variation can be attributed to guest. NEM-only root cause unproved. No
+justified guest repair, full preflight or acceptance; no admission. New key revoked
+with live denial; guest clean poweroff 14:45:41 +07:00, same VM/disk, no media;
+controller ports closed, zero admission counts, backup integrity ok. 57 evidence
+files hashed/reverified. See `FULL_MVP_DIAGNOSTIC_30M_2026-11-24.md`. Release BLOCKED;
+historical disposition unchanged. Recommendation only: separately authorize native
+Linux/KVM test environment with reachable time source and validated controller clock.
+
 **2026-11-24 follow-up (authorization 13:37:03 +07:00):** user explicitly
 confirmed the complete identity addendum and authorized <=45-minute preparation
 plus conditional acceptance. No extra identity approval is pending. Follow-up
