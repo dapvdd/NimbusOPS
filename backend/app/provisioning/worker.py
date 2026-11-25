@@ -4,8 +4,10 @@ Claimed installs are never dispatched twice. A restart reconciles token-linked
 telemetry; uncertain outcomes retain ownership and require operator inspection.
 """
 
+import hashlib
 import json
 import os
+import secrets
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -35,6 +37,7 @@ from .ssh import (
     Target,
     install,
     preflight,
+    read_installer_failure,
 )
 
 
@@ -142,6 +145,33 @@ def install_events(
         event(db, job, "INSTALL_" + evidence.outcome, detail or None)
 
 
+def recover_installer_failure(
+    db: Session, job: ProvisioningJob, target: Target | None,
+) -> None:
+    """Read a durable result only for the still-owned, admitted generation."""
+    plan = json.loads(job.plan_json)
+    binding = plan.get("install_result_binding")
+    if (not binding or target is None or policy_hash(target) != plan.get("policy_hash")
+            or job.step != "INSTALL_ADMITTED" or not job.reconciliation_required):
+        return
+    owner = db.get(ProvisioningOwnership, job.target_id)
+    token_id = plan.get("bootstrap_token_id")
+    token = db.get(BootstrapToken, token_id) if token_id else None
+    if (owner is None or owner.owner_job_id != job.id or owner.disposition != "HELD"
+            or owner.generation != plan.get("ownership_generation") or owner.host_id is not None
+            or token is None or token.consumed_at is not None or token.consumed_by is not None):
+        return
+    recorded = db.scalar(select(ProvisioningEvent.sequence).where(
+        ProvisioningEvent.job_id == job.id,
+        ProvisioningEvent.code.in_(("INSTALL_REMOTE_FAILURE_PROVEN", "INSTALL_COMPLETED")),
+    ).limit(1))
+    if recorded is None:
+        status = read_installer_failure(target, binding)
+        if status is not None:
+            job.reason_code = "RECONCILIATION_REQUIRED"
+            event(db, job, "INSTALL_REMOTE_FAILURE_PROVEN", {"installer_exit_status": status})
+
+
 @contextmanager
 def worker_lock(database: str) -> Iterator[bool]:
     """Single-host SQLite worker lock covers dispatch AND reconciliation.
@@ -221,6 +251,13 @@ def _run_once(db: Session, targets: dict[str, Target], origin: str) -> None:
             if owner is None or owner.owner_job_id != job.id:
                 raise ValueError("OWNERSHIP_CHANGED")
             plan["ownership_generation"] = owner.generation
+            binding = None
+            if os.environ.get("NIMBUSOPS_DURABLE_INSTALL") == "1":
+                binding = hashlib.sha256(json.dumps([
+                    job.id, job.target_id, owner.generation, plan["policy_hash"], target.machine_id,
+                    secrets.token_hex(32),
+                ]).encode()).hexdigest()
+                plan["install_result_binding"] = binding
             token, plaintext = issue_bootstrap_token(
                 db,
                 actor,
@@ -235,7 +272,10 @@ def _run_once(db: Session, targets: dict[str, Target], origin: str) -> None:
             job.step = "INSTALL_ADMITTED"
             event(db, job, "INSTALL_ADMITTED")
             try:
-                evidence = install(target, origin, plaintext)
+                if binding:
+                    evidence = install(target, origin, plaintext, binding=binding)
+                else:
+                    evidence = install(target, origin, plaintext)
             finally:
                 del plaintext
             # Legacy three-argument install adapters/mocks may return None.
@@ -271,20 +311,23 @@ def _run_once(db: Session, targets: dict[str, Target], origin: str) -> None:
             raise
     for job in db.scalars(
         select(ProvisioningJob).where(
-            ProvisioningJob.state.in_(("RUNNING", "VERIFYING"))
+            ProvisioningJob.state.in_(("RUNNING", "VERIFYING", "FAILED")),
+            ProvisioningJob.reconciliation_required.is_(True),
         )
     ).all():
         token_id = json.loads(job.plan_json).get("bootstrap_token_id")
-        if token_id and enrollment_ready(db, token_id):
+        if job.state != "FAILED" and token_id and enrollment_ready(db, token_id):
             job.state = "SUCCEEDED"
             job.reconciliation_required = False
             job.completed_at = now_ms()
             event(db, job, "FRESH_TELEMETRY_VERIFIED")
-        elif job.deadline_at <= now_ms():
-            job.state = "FAILED"
-            job.reason_code = "RECONCILIATION_REQUIRED"
-            job.completed_at = now_ms()
-            event(db, job, "DEADLINE_EXCEEDED")
+        else:
+            recover_installer_failure(db, job, targets.get(job.target_id))
+            if job.state != "FAILED" and job.deadline_at <= now_ms():
+                job.state = "FAILED"
+                job.reason_code = "RECONCILIATION_REQUIRED"
+                job.completed_at = now_ms()
+                event(db, job, "DEADLINE_EXCEEDED")
 
 
 def main() -> None:

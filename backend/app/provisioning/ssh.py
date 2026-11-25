@@ -395,7 +395,7 @@ class InstallOutcomeUnknown(ValueError):
         self.exit_status = self.evidence.transport_exit_status
 
 
-def install_script(target: Target, origin: str) -> str:
+def install_script(target: Target, origin: str, *, acquire_lock: bool = True) -> str:
     """Build the bounded remote wrapper for the pinned, immutable installer."""
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin):
         raise ValueError("HTTPS_ORIGIN_REQUIRED")
@@ -422,15 +422,27 @@ adapted = namespace_installer(adapt_installer(p.read_text()), {target.instance!r
 p.write_text(configure_installer_mode(adapted, {target.agent_mode!r}))
 """
     )
+    if target.instance and target.ca_bundle:
+        adapter += f'''
+ca_helper = Path("prepare-ca.py")
+source = ca_helper.read_text()
+original = 'CONFIG_DIR = Path("/etc/nimbusops-agent")'
+if source.count(original) != 1:
+    raise ValueError("CA_HELPER_CONTRACT_CHANGED")
+ca_helper.write_text(source.replace(original, namespace_installer(original, {target.instance!r})))
+'''
     suffix = f"-{target.instance}" if target.instance else ""
+    lock = (
+        f"exec 9>/run/nimbusops-agent-install{suffix}.lock\nflock -n 9 || exit 73"
+        if acquire_lock else ""
+    )
     script = f"""set +x
 set -eu
 # Only the wrapper can write the protocol channel; installer output is discarded.
 exec 3>&1
 exec >/dev/null 2>&1
 umask 077
-exec 9>/run/nimbusops-agent-install{suffix}.lock
-flock -n 9 || exit 73
+{lock}
 printf 'NIMBUSOPS/1 LOCK_ACQUIRED\\n' >&3
 test ! -e /var/lib/nimbusops-agent{suffix}/agent.json
 test ! -e /etc/systemd/system/nimbusops-agent{suffix}.service
@@ -458,7 +470,94 @@ exit "$installer_status"
     return script
 
 
-def install(target: Target, origin: str, token: str) -> InstallEvidence:
+def _result_paths(target: Target) -> str:
+    suffix = f"-{target.instance}" if target.instance else ""
+    return f"""root=/var/lib/nimbusops-agent-install{suffix}-results
+identity=/var/lib/nimbusops-agent{suffix}/agent.json
+unit=/etc/systemd/system/nimbusops-agent{suffix}.service
+[[ $(cat /etc/machine-id) == {shlex.quote(target.machine_id)} ]] || exit 74
+IFS= read -r binding
+[[ $binding =~ ^[a-f0-9]{{64}}$ ]] || exit 74
+jobdir=$root/$binding
+"""
+
+
+def durable_wrapper(target: Target, payload: str) -> str:
+    """Claim once on disk, then run the pinned payload outside the SSH session."""
+    suffix = f"-{target.instance}" if target.instance else ""
+    task = f'''set -eu
+jobdir=$1
+set +e
+bash -c {shlex.quote(payload)} >"$jobdir/observations"
+status=$?
+set -e
+grep -Fxq "NIMBUSOPS/1 INSTALLER_EXIT $status" "$jobdir/observations" || exit 75
+printf 'NIMBUSOPS/2 %s %s\\n' "$2" "$status" >"$jobdir/result.pending"
+sync -f "$jobdir/result.pending"
+mv -T -- "$jobdir/result.pending" "$jobdir/result"
+sync -f "$jobdir"
+exit "$status"
+'''
+    # A launch claim without a terminal record is not proof of failure.
+    # File descriptor 9 (instance lock) is inherited by the detached task.
+    return f'''set +x
+set -eu
+umask 077
+{_result_paths(target)}
+IFS= read -r bootstrap
+[[ $bootstrap =~ ^[A-Za-z0-9_-]{{1,1024}}$ ]] || exit 74
+exec 9>>/run/nimbusops-agent-install{suffix}.lock
+flock -n 9 || exit 73
+mkdir -p -m 0700 -- "$root"
+[[ ! -L $root && $(stat -c '%u:%a' "$root") == "$EUID:700" ]] || exit 74
+mkdir -m 0700 -- "$jobdir" || exit 73
+sync -f "$root"
+set +e
+printf '%s\\n' "$bootstrap" | setsid --fork --wait bash -c {shlex.quote(task)} -- "$jobdir" "$binding" >/dev/null 2>&1
+status=$?
+unset bootstrap
+exec 9>&-
+[[ ! -f $jobdir/observations ]] || cat -- "$jobdir/observations"
+exit "$status"
+'''
+
+
+def result_script(target: Target) -> str:
+    """Read only a terminal result while holding the existing instance lock."""
+    suffix = f"-{target.instance}" if target.instance else ""
+    return f'''set +x
+set -eu
+{_result_paths(target)}
+exec 9</run/nimbusops-agent-install{suffix}.lock
+flock -n 9 || exit 73
+[[ ! -L $root && $(stat -c '%u:%a' "$root") == "$EUID:700" ]] || exit 74
+[[ ! -L $jobdir && $(stat -c '%u:%a' "$jobdir") == "$EUID:700" ]] || exit 74
+[[ ! -e $identity && ! -L $identity && ! -e $unit && ! -L $unit ]] || exit 75
+[[ -f $jobdir/result && ! -L $jobdir/result ]] || exit 75
+cat -- "$jobdir/result"
+'''
+
+
+def read_installer_failure(target: Target, binding: str) -> int | None:
+    """Return a proven nonzero installer exit, never a transport exit."""
+    if not re.fullmatch(r"[a-f0-9]{64}", binding):
+        return None
+    try:
+        result = _run_install(
+            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", result_script(target)]))],
+            input=binding + "\n", timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    match = re.fullmatch(rf"NIMBUSOPS/2 {binding} ([0-9]{{1,3}})\r?\n", result.stdout)
+    if result.returncode == 0 and match and 1 <= int(match[1]) <= 254:
+        return int(match[1])
+    return None
+
+
+def install(
+    target: Target, origin: str, token: str, *, binding: str | None = None,
+) -> InstallEvidence:
     """Execute the pinned installer with an explicit noninteractive input adapter.
 
     The verified archive is immutable. Only its terminal-input lines and its
@@ -467,11 +566,15 @@ def install(target: Target, origin: str, token: str) -> InstallEvidence:
     """
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,1024}", token):
         raise ValueError("INVALID_BOOTSTRAP_INPUT")
-    script = install_script(target, origin)
+    script = install_script(target, origin, acquire_lock=binding is None)
+    if binding is not None:
+        if not re.fullmatch(r"[a-f0-9]{64}", binding):
+            raise ValueError("INVALID_INSTALL_BINDING")
+        script = durable_wrapper(target, script)
     try:
         result = _run_install(
             ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", script]))],
-            input=token + "\n",
+            input=(binding + "\n" if binding else "") + token + "\n",
             timeout=600,
         )
     except subprocess.TimeoutExpired as exc:

@@ -77,6 +77,40 @@ sudoers before enabling only the limited runner. Product root payload pin:
   directory below (`PRODUCT_LIVE_preflight.png`,
   `PRODUCT_LIVE_setup-reconciliation-required.png`, `PRODUCT_LIVE_setup-result.json`).
 
+## Follow-up diagnosis and local recovery changes
+
+- The job reached its deadline and now reports `FAILED / INSTALL_ADMITTED /
+  RECONCILIATION_REQUIRED`; both eligibility flags remain false. Read-only
+  inspection found its token expired, unconsumed and unbound; ownership is
+  `HELD` with matching generation, and the Hosts API still shows zero hosts.
+- VM journal: the installer SSH session (`session-34.scope`) opened the sudo
+  command at 14:54:49 UTC, received a client disconnect at 14:57:22, then
+  created the demo service user and Docker group membership at 14:57:46.
+  The package is present in the demo venv, and the installer opened and closed
+  a `runuser` session at 14:57:53–54 just before the scope ended. The installer
+  was not killed at disconnect. No authoritative exit code was retained. A
+  separate 175-second silent SSH probe completed normally; the trigger for
+  the original client disconnect is not established.
+- VM reverse health returned HTTP 200. The actual demo venv's default HTTPX
+  client rejected the private certificate; explicit system CA verification
+  returned HTTP 200. This reproduces the trust mismatch at the enrollment
+  boundary without using the token. Default HTTPX trust and `curl` system
+  trust were not equivalent. No disk-capacity or memory-pressure cause was
+  established. No demo unit, identity, or remaining installer was observed.
+- Local adapter changes align `prepare-ca.py` with the demo service path when
+  an explicit CA is configured. Archive source and hash are unchanged; an
+  explicit CA changes the wrapper pin. The current helper is unchanged.
+- Opt-in `NIMBUSOPS_DURABLE_INSTALL=1` is **not enabled live**. It creates a
+  root-controlled remote claim and terminal record for new job bindings and
+  reconnects read-only under the instance lock. It cannot retroactively
+  prove this old job's exit. A scoped helper update would have to pin both
+  the generated launcher and result reader before live enablement.
+- Optional read-only root evidence script: `/home/ubuntuserver/nimbusops-p0-inspect-legacy.sh`.
+  Local/remote Bash syntax and ASCII/LF bytes verified; SHA-256
+  `f89f41fad60fa6c8d9dd6a1607426583758924555840698b04f9db406661995c`.
+  It checks the exact VM/lock and prints only redacted journal categories.
+  It does not repair the job, release ownership, or assert an installer exit.
+
 ## Exact UI flow
 
 1. Windows dashboard: <http://127.0.0.1:53076/>. Existing private login is in
@@ -102,9 +136,8 @@ another Add Server install requires a separately prepared authorized identity.
 
 ## Known boundaries still requiring work/evidence
 
-- Namespaced custom-CA setup has an existing path mismatch in `prepare-ca.py`.
-  This rehearsal deliberately uses system trust and omits profile `ca_bundle`;
-  it does not prove that alternate custom-CA path.
+- Current live profile still omits `ca_bundle`. Explicit namespaced CA handling
+  has local regression coverage, not live enrollment evidence.
 - Re-enrollment after successful automatic provisioning is blocked by held
   provisioning ownership. An agent restart recovery does not prove credential
   recovery, journal replay or redelivery.

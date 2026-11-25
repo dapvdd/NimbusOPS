@@ -216,6 +216,91 @@ def test_install_script_keeps_default_installer_telemetry_only():
     assert "nimbusops-agent.service" in adapted
 
 
+def test_custom_ca_persistence_uses_same_instance_as_service(tmp_path):
+    import runpy
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from backend.app.provisioning.ssh import install_script
+
+    deploy = Path(__file__).resolve().parents[2] / "deploy"
+    shutil.copyfile(deploy / "agent-install.sh", tmp_path / "install.sh")
+    shutil.copyfile(deploy / "prepare-ca.py", tmp_path / "prepare-ca.py")
+    target = Target(
+        "demo", "192.0.2.20", "ubuntu", "demo-vm", "/key", "/known", "c" * 32,
+        instance="demo", ca_bundle="/etc/nimbusops/ca.pem",
+    )
+    argv = shlex.split(install_script(target, "https://controller.example"))
+    subprocess.run([sys.executable, "-c", argv[argv.index("-c") + 1]],
+                   cwd=tmp_path, check=True)
+    helper = runpy.run_path(str(tmp_path / "prepare-ca.py"))
+    assert helper["CONFIG_DIR"].as_posix() == "/etc/nimbusops-agent-demo"
+    assert "persisted_ca=/etc/nimbusops-agent-demo/ca-bundle.pem" in (
+        tmp_path / "install.sh"
+    ).read_text()
+
+
+def test_lost_transport_result_is_recovered_without_reexecuting(tmp_path):
+    import shutil
+    import subprocess
+    import time
+
+    from backend.app.provisioning.ssh import durable_wrapper, result_script
+
+    bash = shutil.which("bash")
+    if not bash or not shutil.which("flock"):
+        pytest.skip("requires Linux Bash and flock")
+    binding = "a" * 64
+    # Use the real remote wrapper, substituting only its isolated paths and
+    # installer payload. Hold the install open after the transport is gone.
+    machine = subprocess.check_output([bash, "-c", "cat /etc/machine-id"], text=True).strip()
+    target = Target("demo", "192.0.2.20", "ubuntu", "demo-vm", "/key", "/known", machine, instance="demo")
+    def isolated(script):
+        return (script.replace("/run/nimbusops-agent-install-demo.lock", str(tmp_path / "lock"))
+                .replace("/var/lib/nimbusops-agent-install-demo-results", str(tmp_path / "results"))
+                .replace("/var/lib/nimbusops-agent-demo/agent.json", str(tmp_path / "identity"))
+                .replace("/etc/systemd/system/nimbusops-agent-demo.service", str(tmp_path / "unit")))
+
+    def read_result(key=binding):
+        return subprocess.run([bash, "-c", isolated(result_script(target))], cwd=tmp_path,
+                              input=key + "\n", text=True, capture_output=True)
+
+    payload = "echo run >> executions; while [[ ! -e finish ]]; do sleep .05; done; printf 'NIMBUSOPS/1 INSTALLER_EXIT 42\\n'; exit 42"
+    script = isolated(durable_wrapper(target, payload))
+    launcher = subprocess.Popen([bash, "-c", script], cwd=tmp_path, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
+    try:
+        launcher.stdin.write(binding + "\nfixture-token\n")
+        launcher.stdin.close()
+        until = time.monotonic() + 4
+        while not (tmp_path / "executions").exists() and time.monotonic() < until:
+            time.sleep(.02)
+        assert (tmp_path / "executions").read_text() == "run\n"
+        launcher.stdout.close()
+        launcher.kill()
+        launcher.wait(timeout=5)
+        assert read_result().returncode != 0
+    finally:
+        (tmp_path / "finish").touch()
+        launcher.wait(timeout=5)
+    until = time.monotonic() + 4
+    result = read_result()
+    while result.returncode != 0 and time.monotonic() < until:
+        time.sleep(.02)
+        result = read_result()
+    assert result.returncode == 0 and result.stdout.strip() == f"NIMBUSOPS/2 {binding} 42"
+    assert read_result("b" * 64).returncode != 0
+    duplicate = subprocess.run([bash, "-c", script], cwd=tmp_path,
+                               input=binding + "\nfixture-token\n", text=True, timeout=5)
+    assert duplicate.returncode != 0
+    assert (tmp_path / "executions").read_text() == "run\n"
+    (tmp_path / "identity").touch()
+    assert read_result().returncode != 0
+
+
 def test_missing_policy_disables_automatic_setup(tmp_path):
     assert load_targets(tmp_path / "absent.json") == {}
 

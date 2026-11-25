@@ -315,27 +315,40 @@ def reconciliation_eligibility(db: Session, job: ProvisioningJob) -> bool:
     if (not hostname or token is None or token.hostname != hostname
             or token.consumed_at is not None or token.consumed_by is not None
             or owner is None or owner.owner_job_id != job.id
+            or owner.generation != plan.get("ownership_generation")
             or owner.disposition != "HELD" or owner.host_id is not None
             or target is None or target.host_id is not None
             or db.scalar(select(Host.id).where(Host.hostname == hostname)) is not None):
         return False
+    return _proven_installer_failure(db, job, plan) is not None
+
+
+def _proven_installer_failure(
+    db: Session, job: ProvisioningJob, plan: dict[str, object],
+) -> ProvisioningEvent | None:
     outcome = db.scalar(
         select(ProvisioningEvent)
         .where(ProvisioningEvent.job_id == job.id,
                ProvisioningEvent.actor_kind == "WORKER",
                ProvisioningEvent.code.in_(("INSTALL_COMPLETED", "INSTALL_TIMED_OUT",
-                                           "INSTALL_CANCELLED", "INSTALL_TRANSPORT_FAILED")))
+                                            "INSTALL_CANCELLED", "INSTALL_TRANSPORT_FAILED",
+                                            "INSTALL_REMOTE_FAILURE_PROVEN")))
         .order_by(ProvisioningEvent.sequence.desc()).limit(1)
     )
     try:
         detail = json.loads(outcome.safe_detail_json or "{}") if outcome else {}
     except (ValueError, TypeError):
-        return False
+        return None
     status = detail.get("installer_exit_status") if isinstance(detail, dict) else None
-    return bool(outcome is not None and outcome.code == "INSTALL_TRANSPORT_FAILED"
-                and type(status) is int and 1 <= status <= 254
-                and type(detail.get("transport_exit_status")) is int
-                and detail["transport_exit_status"] == status)
+    if outcome is None or type(status) is not int or not 1 <= status <= 254:
+        return None
+    if plan.get("install_result_binding"):
+        return outcome if outcome.code == "INSTALL_REMOTE_FAILURE_PROVEN" else None
+    if (outcome.code == "INSTALL_TRANSPORT_FAILED"
+            and type(detail.get("transport_exit_status")) is int
+            and detail["transport_exit_status"] == status):
+        return outcome
+    return None
 
 
 def reconcile_admitted_failure(db: Session, job_id: str, actor_id: str) -> str:
@@ -408,38 +421,8 @@ def reconcile_admitted_failure(db: Session, job_id: str, actor_id: str) -> str:
             or db.scalar(select(Host.id).where(Host.hostname == hostname)) is not None
         ):
             raise ValueError("UNSAFE_RECONCILIATION")
-        outcome = db.scalar(
-            select(ProvisioningEvent)
-            .where(
-                ProvisioningEvent.job_id == job.id,
-                ProvisioningEvent.actor_kind == "WORKER",
-                ProvisioningEvent.code.in_(
-                    (
-                        "INSTALL_COMPLETED",
-                        "INSTALL_TIMED_OUT",
-                        "INSTALL_CANCELLED",
-                        "INSTALL_TRANSPORT_FAILED",
-                    )
-                ),
-            )
-            .order_by(ProvisioningEvent.sequence.desc())
-            .limit(1)
-        )
-        try:
-            detail = json.loads(outcome.safe_detail_json or "{}") if outcome else {}
-        except (ValueError, TypeError):
-            detail = {}
-        status = (
-            detail.get("installer_exit_status") if isinstance(detail, dict) else None
-        )
-        if (
-            outcome is None
-            or outcome.code != "INSTALL_TRANSPORT_FAILED"
-            or type(status) is not int
-            or not 1 <= status <= 254
-            or type(detail.get("transport_exit_status")) is not int
-            or detail["transport_exit_status"] != status
-        ):
+        outcome = _proven_installer_failure(db, job, plan)
+        if outcome is None:
             raise ValueError("INSTALLER_EXIT_NOT_PROVEN")
         stamp = now_ms()
         token.revoked_at = token.revoked_at or datetime.now(UTC)

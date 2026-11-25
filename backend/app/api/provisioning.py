@@ -264,7 +264,7 @@ def safe_event_detail(event: ProvisioningEvent) -> dict[str, int]:
     """Explicit allowlist: never expose arbitrary provider text or stored JSON."""
     if event.code not in {
         "INSTALL_COMPLETED", "INSTALL_TIMED_OUT", "INSTALL_CANCELLED",
-        "INSTALL_TRANSPORT_FAILED",
+        "INSTALL_TRANSPORT_FAILED", "INSTALL_REMOTE_FAILURE_PROVEN",
     }:
         return {}
     try:
@@ -274,7 +274,10 @@ def safe_event_detail(event: ProvisioningEvent) -> dict[str, int]:
     if not isinstance(detail, dict):
         return {}
     result = {}
-    for key in ("installer_exit_status", "transport_exit_status"):
+    keys = ("installer_exit_status",) if event.code == "INSTALL_REMOTE_FAILURE_PROVEN" else (
+        "installer_exit_status", "transport_exit_status",
+    )
+    for key in keys:
         status = detail.get(key)
         # Negative transport statuses exist in legacy failure events only.
         minimum = -255 if key == "transport_exit_status" and event.code == "INSTALL_TRANSPORT_FAILED" else 0

@@ -150,6 +150,65 @@ def test_active_worker_prevents_reconciliation(client, db_session, admitted_fail
     assert db_session.get(ProvisioningOwnership, target.id).disposition == "HELD"
 
 
+@pytest.mark.parametrize("recoverable", [False, True])
+def test_exit_255_after_admission_never_redispatches(client, db_session, monkeypatch, recoverable):
+    import subprocess
+
+    monkeypatch.setenv("NIMBUSOPS_DURABLE_INSTALL", "1")
+    op = _seed_operator(db_session, role="ADMIN")
+    headers = {"Authorization": "Bearer " + _login(client).json()["session_token"]}
+    target = ssh.Target(
+        "disconnect", "192.0.2.10", "installer", "disconnect-vm",
+        "/unused/key", "/unused/known", "b" * 32,
+    )
+    facts = {"hostname": target.hostname}
+    monkeypatch.setattr(worker, "preflight", lambda _: facts)
+    plan = save_plan(db_session, op.id, target, facts)
+    job = confirm_plan(db_session, op.id, target, plan.id, plan.plan_hash)
+    dispatches = 0
+    binding = None
+
+    def disconnected(argv, *, input, timeout):
+        nonlocal dispatches, binding
+        if timeout == 10:
+            if recoverable and binding is not None and input == binding + "\n":
+                return subprocess.CompletedProcess(argv, 0, f"NIMBUSOPS/2 {binding} 42\n")
+            return subprocess.CompletedProcess(argv, 73, "")
+        dispatches += 1
+        binding = input.splitlines()[0] if len(input.splitlines()) == 2 else None
+        return subprocess.CompletedProcess(
+            argv, 255, "NIMBUSOPS/1 LOCK_ACQUIRED\nNIMBUSOPS/1 INSTALLER_STARTED\n"
+        )
+
+    monkeypatch.setattr(ssh, "_run_install", disconnected)
+    for _ in range(3):
+        worker.run_once(db_session, {target.id: target}, "https://fixture.example")
+
+    url = f"/api/v1/provisioning/jobs/{job.id}"
+    status = client.get(url, headers=headers).json()
+    assert status["step"] == "INSTALL_ADMITTED"
+    assert status["reconciliation_allowed"] is recoverable and not status["retry_allowed"]
+    proofs = [item["safe_detail"] for item in status["events"]
+              if item["code"] == "INSTALL_REMOTE_FAILURE_PROVEN"]
+    assert proofs == ([{"installer_exit_status": 42}] if recoverable else [])
+    assert client.post(url + "/reconcile", headers=headers).status_code == (200 if recoverable else 409)
+    assert dispatches == 1
+    db_session.expire_all()
+    assert db_session.get(ProvisioningOwnership, target.id).disposition == ("RELEASED" if recoverable else "HELD")
+
+
+def test_eligibility_rejects_mismatched_ownership_generation(
+    client, db_session, admitted_failure
+):
+    job, target, headers = admitted_failure
+    owner = db_session.get(ProvisioningOwnership, target.id)
+    owner.generation += 1
+    db_session.commit()
+    url = f"/api/v1/provisioning/jobs/{job.id}"
+    assert not client.get(url, headers=headers).json()["reconciliation_allowed"]
+    assert client.post(url + "/reconcile", headers=headers).status_code == 409
+
+
 def test_consumed_token_prevents_release(client, db_session, admitted_failure):
     from datetime import datetime, timezone
 
