@@ -2,6 +2,45 @@
 
 ## Verdict: BLOCKED — local integration partially verified
 
+### Replacement freeze batch — 2026-11-25: FAILED security gate
+
+Approved replacement source under evaluation:
+`ed59e03ace191db7ba2bcf169a8552c36017ca24`. **NOT FROZEN**: the dependency
+security gate returned findings; no new waiver or dependency upgrade was made.
+The previous frozen runtime `86f642e8e5b1151055b7d50578ec553fbbc3c03a` and all
+historical evidence remain unchanged. This section does not dispose of historical
+findings or authorize live acceptance.
+
+| Freeze check | Evidence / result |
+| --- | --- |
+| Exact source preflight | Clean worktree at ed59e03ace191db7ba2bcf169a8552c36017ca24 before this documentation update |
+| Python regression / reconciliation review | Reused for that exact SHA as authorized: 645 passed, 11 skipped, 3 warnings; focused 15 passed; strict mypy service/API passed; independent focused review found no confirmed blocking defect in exit provenance, atomic release, or enrollment races |
+| Production build | `npm run build` in frontend: exit 0, TypeScript build and Vite 5.4.21 production bundle, 70 modules |
+| Artifact regression | `python -m pytest backend/tests/test_tls_release.py backend/tests/test_rebuild_release.py -q`: 2 passed, 1 dependency warning, exit 0 |
+| Artifact provenance / pins | PASS: archive bytes equal Git blob at the evaluated SHA; backend/frontend pins agree; all 11 shipped source files equal candidate Git content after CRLF-to-LF normalization; all 9 wheel hashes equal packaged requirements.lock |
+| Dependency security | **FAIL**: requirements audit exit 1 (28 advisory records in 3 packages, 14 distinct package/advisory IDs); actual packaged-wheel audit exit 1 (6 records in 3 packages, 4 distinct package/advisory IDs). Counts include duplicate registry records; not counts of proven exploitable defects |
+| npm dependency residual | `npm audit --json`: exit 1, 8 affected packages (5 moderate, 1 high, 2 critical). Existing documented residual in RC2_SECURITY_ACCEPTANCE.md is retained, not expanded into a new waiver |
+
+Verified artifact (retained, not rebuilt):
+`nimbusops-agent-1.0.0rc2-fullmvp3-ubuntu24.04-amd64.tar.gz`.
+SHA256 `4d9e74a16b5b86d813939daf1a9859806dc2d2d9d53a5ba99c255495d0a5460e`.
+Packaged `requirements.lock` SHA256
+`0e30eccf8149ebaaad823e26eae7ec6302d5fc9a3b3921c34c47cfd9a144a23e`.
+Helper `prepare-ca.py` SHA256
+`aeaa45c348ede5f587e047c93d31f46845571d6aaa560523c179156e973d34a6`.
+Source/pin consistency requires no rebuild; rebuilding unchanged bytes would not
+resolve vulnerable wheel versions. The artifact ships psutil 6.1.1 whereas
+agent/requirements.txt pins 7.0.0: the packaged lock, not the development requirements,
+defines the shipped dependency set. Both dependency sets were audited separately.
+
+Reproducible commands, advisory IDs and raw-evidence hashes are recorded in
+`FULL_MVP_FREEZE_SECURITY_2026-11-25.md`. Dependency findings are outside the
+authorized reconciliation-fix scope. No new reconciliation defect was established;
+no executable changes, rebuild, historical DB/job access, VM search, acceptance,
+push, merge or deployment occurred. Stop promotion at this failed security gate;
+dependency remediation or an explicitly justified release-owner disposition is
+required before another freeze decision. There is no final replacement frozen SHA.
+
 ### Isolated acceptance runbook review — approval pending
 
 Frozen `86f642e` runbook lines 57-60 and 110-125 permit independent new acceptance
