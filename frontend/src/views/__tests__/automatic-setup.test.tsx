@@ -4,6 +4,34 @@ import AutomaticSetup from '../AutomaticSetup';
 vi.mock('../SetupHistory', () => ({default: ({onSelect}: {onSelect: (id: string) => void}) => <button onClick={() => onSelect('old-job')}>Inspect old-job</button>}));
 afterEach(() => {vi.restoreAllMocks(); sessionStorage.clear();});
 
+it.each(['host/one', undefined, ''])('guides successful setup to host authorization with host ID %s', async hostId => {
+  const { provisioning } = await import('../../api/provisioning');
+  sessionStorage.setItem('nimbusops.setup.job.v1', 'success');
+  vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: []});
+  const job = {id: 'success', state: 'SUCCEEDED', step: 'VERIFIED', reason_code: null, reconciliation_required: false, retry_allowed: false, events: [], host_id: hostId};
+  vi.spyOn(provisioning, 'job').mockResolvedValue(job);
+  render(<AutomaticSetup />);
+  expect(await screen.findByText(/Executor installation does not authorize/i)).toHaveTextContent(/Enable Docker for this host/);
+  if (hostId) expect(screen.getByRole('link', {name: 'Open host'})).toHaveAttribute('href', '/servers/host%2Fone');
+  else {
+    expect(screen.queryByRole('link', {name: 'Open host'})).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Open Servers'})).toHaveAttribute('href', '/servers');
+  }
+});
+
+it('includes sudo privileges in rejected preflight guidance', async () => {
+  const { provisioning } = await import('../../api/provisioning');
+  vi.spyOn(provisioning, 'profiles').mockResolvedValue({profiles: []});
+  vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: [{id: 'target', hostname: 'ubuntu', address: '192.0.2.1'}]});
+  vi.spyOn(provisioning, 'preflight').mockRejectedValue(new Error('rejected'));
+  render(<AutomaticSetup />);
+  await screen.findByRole('option', {name: /ubuntu/});
+  fireEvent.change(screen.getByLabelText('Authorized target'), {target: {value: 'target'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Read-only preflight'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/sudo privileges/i);
+  expect(screen.queryByRole('button', {name: 'Confirm installation'})).not.toBeInTheDocument();
+});
+
 it('opens a discovered job and clears stale previous detail without retry controls', async () => {
   const { provisioning } = await import('../../api/provisioning');
   vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: []});

@@ -1,0 +1,79 @@
+# Current local P0 rehearsal — 2026-11-25
+
+This record supersedes the long interactive preparation block in
+`P0_LIVE_REHEARSAL_RUNBOOK.md`. Do not paste that old block or use its broad
+container teardown. Live product acceptance is still pending.
+
+## Verified ADMIN_PREP
+
+- Initial HEAD: `a017e6fc056374bc0734798d62016c3b59896206`, branch
+  `integration/full-mvp-rc`, clean before this batch.
+- All four Windows P0 listeners were absent following the reported server
+  restart. Restored backend, worker, Vite and HTTPS proxy as detached processes,
+  using the existing rehearsal database. No database edits or seed rerun.
+- Read-only database check: zero hosts, bootstrap tokens, provisioning targets,
+  jobs and ownership rows. Existing ADMIN account preserved. The former pepper
+  existed only in the dead process environment; a new private persistent runtime
+  pepper invalidates the old browser session. Fresh UI login succeeded.
+- VM machine ID: `aad2ec2ba41a4093ba48bf984d1d9f2d`.
+- Rehearsal helper and sudoers absent; global timestamp rule absent.
+- Existing rehearsal CA root-owned mode 0644, SHA-256
+  `76a6b5ca323495e6877067f0dbf9912aa1cc3aab99543e7b4058eae0ffc5224c`.
+- Historical CA remains
+  `5b8c2e8deaf6657f75dd57cee3007e8a5b43473b5f000a378c78e4a345fd3b7e`.
+- VM HTTPS health succeeded using system trust. Downloaded artifact SHA-256:
+  `0598a5472e8fcf33ab05805921a3eb18cc57294d51ef63ca1664d401021744a0`.
+- Transferred `scripts/p0/admin-prepare.sh` to
+  `/home/ubuntuserver/nimbusops-p0-admin.sh`; remote `bash -n` passed, ASCII/LF
+  file; remote SHA-256 matches
+  `7944519527e3eeef2c67b2205147d4b53a5f2b76c895fcfe2a2b2c2d9940671e`.
+
+Run in the VM terminal:
+
+```sh
+sudo bash /home/ubuntuserver/nimbusops-p0-admin.sh
+```
+
+Expected terminal marker: `READY_FOR_P0_REHEARSAL`. The file runs in its own
+shell, reuses the identical CA, rejects unknown collisions, and validates
+sudoers before enabling only the limited runner. Product root payload pin:
+`a013624bf480d1a8193865a24923bd8b80386b5cf700982293317eb965f01a26`.
+
+## Exact UI flow
+
+1. Windows dashboard: <http://127.0.0.1:53076/>. Existing private login is in
+   `C:\Users\user\AppData\Local\Temp\opencode\nimbusops-ubuntu-p0-0xk_lcve\private-session.json`.
+   Read it locally; do not paste its password or browser state into chat/git.
+2. **Servers → Add Server → Automatic Setup**. Register hostname/user
+   `ubuntuserver`, IP `192.168.56.107`, SSH port `22`, profile `ubuntu-p0`, machine
+   ID above, instance `demo`. Explicitly check executor installation and set
+   application access URL `http://127.0.0.1:53077/`.
+3. Select the registered **Authorized target → Read-only preflight**. Review
+   results, authorize changes, then **Confirm installation**.
+4. Wait for `SUCCEEDED`, enrollment and fresh telemetry. Then **Servers → host
+   → Overview → Docker**, check owner authorization and **Enable Docker for
+   this host**. Executor installation and API deployment authorization are
+   separate decisions.
+5. **Deployments → Deploy** the supported pinned Nginx template. Record the
+   operation result, actual container state and HTTP probe separately. Open the
+   Windows application URL, then exercise **Stop** and **Start**.
+
+Do not repeat registration of an identity owned by an active host/job. User
+trial of an existing deployment is safe only through its own product controls;
+another Add Server install requires a separately prepared authorized identity.
+
+## Known boundaries still requiring work/evidence
+
+- Namespaced custom-CA setup has an existing path mismatch in `prepare-ca.py`.
+  This rehearsal deliberately uses system trust and omits profile `ca_bundle`;
+  it does not prove that alternate custom-CA path.
+- Re-enrollment after successful automatic provisioning is blocked by held
+  provisioning ownership. An agent restart recovery does not prove credential
+  recovery, journal replay or redelivery.
+- Local helper is rehearsal-specific; reusable targets use operator-managed SSH
+  profiles and noninteractive privileges described by the product preflight.
+- Azure acceptance waits for an existing VM endpoint/SSH port, username,
+  supported authentication profile and installation permissions. No cloud VM
+  creation is included.
+- Do not teardown before the user completes their trial. Exact-owner teardown
+  and independent revocation are documented in `../scripts/p0/README.md`.

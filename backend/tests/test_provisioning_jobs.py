@@ -62,8 +62,9 @@ def test_worker_claim_is_atomic_and_restart_does_not_redispatch(client, db_sessi
     assert job.reconciliation_required
 
 
+@pytest.mark.parametrize("docker_enabled", [False, True])
 def test_success_requires_token_linked_fresh_telemetry(
-    client, db_session, enrolled_host
+    client, db_session, enrolled_host, docker_enabled
 ):
     from backend.app.provisioning.worker import enrollment_ready
     from backend.app.models import BootstrapToken, Host
@@ -72,6 +73,7 @@ def test_success_requires_token_linked_fresh_telemetry(
     host_id, _ = enrolled_host
     now = datetime.now(timezone.utc)
     host = db_session.get(Host, host_id)
+    host.docker_enabled = docker_enabled
     token = BootstrapToken(
         token_hash="a" * 64,
         hostname=host.hostname,

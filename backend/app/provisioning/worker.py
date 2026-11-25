@@ -73,7 +73,6 @@ def enrollment_ready(db: Session, token_id: str) -> bool:
     if (
         host is None
         or host.is_revoked
-        or host.docker_enabled
         or host.hostname != token.hostname
     ):
         return False

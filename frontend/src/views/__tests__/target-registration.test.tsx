@@ -4,6 +4,15 @@ import AutomaticSetup from '../AutomaticSetup';
 vi.mock('../SetupHistory', () => ({default: () => <div />}));
 afterEach(() => {vi.restoreAllMocks(); sessionStorage.clear();});
 
+it('explains how to unblock registration when no SSH profiles are configured', async () => {
+  const { provisioning } = await import('../../api/provisioning');
+  vi.spyOn(provisioning, 'profiles').mockResolvedValue({profiles: []});
+  vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: []});
+  render(<AutomaticSetup />);
+  expect(await screen.findByText(/No SSH profiles configured/i)).toHaveTextContent(/operator.*controller/i);
+  expect(screen.getByRole('button', {name: 'Add server'})).toBeDisabled();
+});
+
 it('registers a server from the dashboard and offers it for preflight', async () => {
   const { provisioning } = await import('../../api/provisioning');
   const target = {id: 'new-id', hostname: 'vm-ubuntu', address: '192.168.56.107'};

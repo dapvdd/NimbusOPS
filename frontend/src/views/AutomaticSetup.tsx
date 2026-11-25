@@ -97,7 +97,7 @@ export default function AutomaticSetup() {
   async function inspect() {
     setBusy(true); setError(''); setPlan(null); setConfirmed(false);
     try { setPlan(await provisioning.preflight(selected)); }
-    catch { setError('Preflight rejected or unavailable. Check target authorization, SSH trust, OS and existing identity.'); }
+    catch { setError('Preflight rejected or unavailable. Ask the operator to check target authorization, SSH trust, non-interactive sudo privileges, OS and existing identity before running preflight again.'); }
     finally { setBusy(false); }
   }
   async function install() {
@@ -156,6 +156,7 @@ export default function AutomaticSetup() {
     setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false);
     setError(unavailable ? 'Only the local reference was cleared; the job was not cancelled. Reconcile the prior installation before trying that target again.' : '');
   }
+  const hostId = job && 'host_id' in job && typeof job.host_id === 'string' ? job.host_id.trim() : '';
   return <section className="space-y-4" aria-label="Automatic Setup">
     <h2 className="text-xl font-semibold">Automatic Setup — recommended</h2>
     <p>Only operator-authorized Ubuntu 24.04 amd64 targets are available. SSH credentials and host keys are configured securely on the server, never entered in this browser.</p>
@@ -184,7 +185,11 @@ export default function AutomaticSetup() {
       <ul>{job?.events.map(e => <li key={e.sequence}>{e.code}
         <InstallDiagnostic event={e} />
       </li>)}</ul>
-      {job?.state === 'SUCCEEDED' ? <p>Enrollment, fresh heartbeat and telemetry verified.</p> : <p>Service startup alone is not proof of success.</p>}
+      {job?.state === 'SUCCEEDED' ? <>
+        <p>Enrollment, fresh heartbeat and telemetry verified.</p>
+        <a className="text-signal-info hover:underline focus-visible:outline-2 focus-visible:outline-signal-info" href={hostId ? `/servers/${encodeURIComponent(hostId)}` : '/servers'}>{hostId ? 'Open host' : 'Open Servers'}</a>
+        <p>Executor installation does not authorize Docker operations. Open the enrolled host's Overview → Docker, confirm owner authorization, then select Enable Docker for this host before opening Deployments. A telemetry-only agent must first be activated as an executor.</p>
+      </> : <p>Service startup alone is not proof of success.</p>}
       {job?.reconciliation_required && <p>Do not reinstall or reenroll. An uncertain outcome requires operator reconciliation; blind retry is blocked.</p>}
       {job?.reconciliation_allowed && !reconciled && <Button disabled={busy || !!intent} onClick={reconcileJob}>Reconcile this failed installation</Button>}
       {reconciled && <p aria-live="polite">Reconciliation complete. Run a fresh preflight and confirmation before retrying this target.</p>}

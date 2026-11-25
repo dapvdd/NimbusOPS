@@ -21,6 +21,7 @@ export default function TargetRegistration({onRegistered}: Props) {
     provisioning.profiles().then(data => {
       setProfiles(data.profiles.map(p => p.id));
       if (data.profiles.length) setProfileId(data.profiles[0].id);
+      else setError('No SSH profiles configured. Ask the operator to configure key-based access on the controller, then reload this page.');
     }).catch(() => setError('SSH profiles unavailable. Ask the operator to configure key-based access on the controller.'));
   }, []);
   async function submit(event: React.FormEvent) {
