@@ -83,7 +83,7 @@ def test_install_transport_keeps_token_out_of_argv(monkeypatch):
 
 
 def test_automatic_adapter_moves_only_bootstrap_file_to_memory():
-    from backend.app.provisioning.ssh import adapt_installer
+    from backend.app.provisioning.ssh import adapt_installer, namespace_installer
     from pathlib import Path
 
     source = (
@@ -94,6 +94,126 @@ def test_automatic_adapter_moves_only_bootstrap_file_to_memory():
     assert '"$secret/bootstrap.token"' in adapted
     assert "mktemp -d /dev/shm/" in adapted
     assert '"$state/agent.json"' in adapted  # Persistent host identity is unchanged.
+
+
+def test_namespace_installer_preserves_historical_resources():
+    from backend.app.provisioning.ssh import namespace_installer
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "deploy/agent-install.sh").read_text()
+    assert namespace_installer(source, "") == source
+    namespaced = namespace_installer(source, "demo")
+    assert "nimbusops-agent-demo.service" in namespaced
+    assert "/var/lib/nimbusops-agent-demo" in namespaced
+    assert "/opt/nimbusops-agent-demo" in namespaced
+    assert "id nimbusops-agent-demo" in namespaced
+    assert "/etc/nimbusops-agent-demo/ca-bundle.pem" in namespaced
+    assert "nimbusops-agent-install" not in source  # wrapper lock stays outside installer
+
+
+def test_executor_mode_removes_telemetry_flag_and_allows_docker_socket():
+    from backend.app.provisioning.ssh import configure_installer_mode
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "deploy/agent-install.sh").read_text()
+    assert configure_installer_mode(source, "telemetry-only") == source
+    executor = configure_installer_mode(source, "executor")
+    assert "--telemetry-only" not in executor
+    assert "usermod -aG docker nimbusops-agent" in executor
+    assert "ReadWritePaths=$state /run/docker.sock" in executor
+
+
+def test_executor_mode_works_with_namespaced_installer():
+    from backend.app.provisioning.ssh import configure_installer_mode, namespace_installer
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "deploy/agent-install.sh").read_text()
+    adapted = configure_installer_mode(namespace_installer(source, "demo"), "executor")
+    assert "--telemetry-only" not in adapted
+    assert "usermod -aG docker nimbusops-agent-demo" in adapted
+    assert "ReadWritePaths=$state /run/docker.sock" in adapted
+
+
+def test_instance_isolation_changes_preflight_and_installer_command():
+    from backend.app.provisioning.ssh import Target, install_script, preflight_script
+
+    target = Target("demo", "192.0.2.20", "ubuntu", "demo-vm", "/key", "/known", "c" * 32, instance="demo")
+    script = preflight_script(target)
+    assert "/var/lib/nimbusops-agent-demo/agent.json" in script
+    assert "/etc/systemd/system/nimbusops-agent-demo.service" in script
+    assert "/var/lib/nimbusops-agent/agent.json" not in script
+
+    command = install_script(target, "https://controller.example")
+    assert "/run/nimbusops-agent-install-demo.lock" in command
+    assert "/var/lib/nimbusops-agent-demo/agent.json" in command
+    assert "namespace_installer" in command
+
+    import pytest
+    from backend.app.provisioning.ssh import namespace_installer
+
+    for value in ("../x", "a b", "A", "x" * 33):
+        with pytest.raises(ValueError):
+            namespace_installer("#!/bin/bash\n", value)
+
+
+def test_install_script_wires_executor_mode_and_instance_into_installer():
+    """Execute the generated adapter exactly as the remote wrapper would."""
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    from backend.app.provisioning.ssh import Target, install_script
+
+    target = Target(
+        "demo", "192.0.2.20", "ubuntu", "demo-vm", "/key", "/known", "c" * 32,
+        instance="demo", agent_mode="executor",
+    )
+    command = install_script(target, "https://controller.example")
+    tokens = shlex.split(command)
+    code = tokens[tokens.index("-c") + 1]
+    source = Path(__file__).resolve().parents[2] / "deploy/agent-install.sh"
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        shutil.copy(source, work / "install.sh")
+        subprocess.run([sys.executable, "-c", code], cwd=work, check=True)
+        adapted = (work / "install.sh").read_text()
+    assert "--telemetry-only" not in adapted
+    assert "usermod -aG docker nimbusops-agent-demo" in adapted
+    assert "ReadWritePaths=$state /run/docker.sock" in adapted
+    assert "state=/var/lib/nimbusops-agent-demo" in adapted
+    assert "target=/opt/nimbusops-agent-demo" in adapted
+    assert "nimbusops-agent-demo.service" in adapted
+
+
+def test_install_script_keeps_default_installer_telemetry_only():
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    from backend.app.provisioning.ssh import Target, install_script
+
+    target = Target(
+        "historical", "192.0.2.21", "ubuntu", "old-vm", "/key", "/known", "d" * 32
+    )
+    command = install_script(target, "https://controller.example")
+    tokens = shlex.split(command)
+    code = tokens[tokens.index("-c") + 1]
+    source = Path(__file__).resolve().parents[2] / "deploy/agent-install.sh"
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        shutil.copy(source, work / "install.sh")
+        subprocess.run([sys.executable, "-c", code], cwd=work, check=True)
+        adapted = (work / "install.sh").read_text()
+    assert adapted.count(" --telemetry-only") == 3
+    assert "docker" not in adapted.lower()
+    assert "state=/var/lib/nimbusops-agent" in adapted
+    assert "nimbusops-agent.service" in adapted
 
 
 def test_missing_policy_disables_automatic_setup(tmp_path):

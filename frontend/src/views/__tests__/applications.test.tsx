@@ -308,6 +308,17 @@ describe("Applications — rendering", () => {
     expect(row).not.toHaveTextContent("application responding");
   });
 
+  it("shows the exact HTTP status when the agent reports one", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({ applications: [{ ...runningApp, http_status: 200 }], count: 1 }));
+    }));
+    renderView();
+    const row = await screen.findByTestId("app-row");
+    expect(row).toHaveTextContent("HTTP status: 200");
+  });
+
   it.each(["FAILED", "QUEUED"])("does not hide reported state/probe behind %s operation", async status => {
     vi.stubGlobal("fetch", vi.fn((url: string) => {
       if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));

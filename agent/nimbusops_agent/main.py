@@ -253,6 +253,7 @@ def run_cycle(
 ) -> tuple[bool, str]:
     """One heartbeat + telemetry (+ command poll) cycle. Returns (ok, detail)."""
     info = host_info_snapshot()
+    info["agent_mode"] = "telemetry-only" if telemetry_only else "executor"
     # Phase 5 (FR-03): attach a read-only docker inventory snapshot when Docker
     # is available; heartbeat stays inventory-less when it is not (additive).
     if not telemetry_only:

@@ -39,6 +39,13 @@ def _no_inventory_executor(monkeypatch):
     monkeypatch.setattr("nimbusops_agent.docker_exec.DockerExecutor", _Stub)
 
 
+@pytest.mark.parametrize("telemetry_only,expected", [(True, "telemetry-only"), (False, "executor")])
+def test_run_cycle_reports_actual_agent_mode(monkeypatch, _no_inventory_executor, telemetry_only, expected):
+    captured: list[dict] = []
+    agent_main.run_cycle(_sender_capture(captured), telemetry_only=telemetry_only)
+    assert captured[0]["agent_mode"] == expected
+
+
 def test_run_cycle_inventory_attached_when_docker_ok(monkeypatch, _no_inventory_executor):
     captured: list[dict] = []
 

@@ -362,6 +362,43 @@ def test_lifecycle_commands_carry_template_payload(client, online_host):
         )
 
 
+def test_managed_app_uses_registered_access_url(client, online_host, monkeypatch, tmp_path):
+    import json
+    from dataclasses import asdict
+
+    from backend.app.provisioning.ssh import Target
+
+    target = Target(
+        "access-target", "192.168.56.107", "ubuntu", "deploy-host", "/key", "/known",
+        "a" * 32, app_access_url="http://127.0.0.1:53077/",
+    )
+    path = tmp_path / "targets.json"
+    path.write_text(json.dumps({"access-target": {
+        key: value for key, value in asdict(target).items() if key != "id"
+    }}))
+    monkeypatch.setenv("NIMBUSOPS_SSH_TARGETS_FILE", str(path))
+
+    host_id, _ = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    apps = client.get("/api/v1/applications").json()["applications"]
+    app = next(item for item in apps if item["deployment_id"] == dep_id)
+    assert app["app_url"] == "http://127.0.0.1:53077/"
+
+
+def test_container_state_reports_exact_http_status(client, online_host):
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200}},
+        headers=auth_headers(host_id, token),
+    )
+    body = client.get(f"/api/v1/applications/{dep_id}/container-state").json()
+    assert body["http_ok"] is True
+    assert body["http_status"] == 200
+
+
 def test_container_state_endpoint(client, online_host):
     host_id, _ = online_host
     dep_id = deploy(client, host_id).json()["deployment_id"]

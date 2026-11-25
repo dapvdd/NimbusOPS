@@ -3,6 +3,7 @@ import { provisioning, type SetupJob, type SetupPlan } from '../api/provisioning
 import { Button } from '../ui/Button';
 import { ApiFailure } from '../api/client';
 import SetupHistory from './SetupHistory';
+import TargetRegistration from './TargetRegistration';
 
 interface ConfirmationIntent { key: string; plan: SetupPlan }
 const intentStorage = 'nimbusops.setup.confirm.v1';
@@ -58,6 +59,7 @@ export default function AutomaticSetup() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
+  const [reconciled, setReconciled] = useState(false);
   useEffect(() => {
     if (!intent || jobId) return;
     let active = true;
@@ -119,6 +121,17 @@ export default function AutomaticSetup() {
       setIntent(null);
     } catch { /* Keep durable confirmation intent if storing job reference fails. */ }
   }
+  async function reconcileJob() {
+    if (!job || busy) return;
+    setBusy(true); setError('');
+    try {
+      await provisioning.reconcile(job.id);
+      setReconciled(true);
+      setDetailRefresh(value => value + 1);
+    } catch {
+      setError('Reconciliation rejected: the installer outcome is uncertain or ownership changed. Do not reinstall; ask the operator to review this job.');
+    } finally { setBusy(false); }
+  }
   async function recover() {
     if (!intent || busy) return;
     setBusy(true);
@@ -140,14 +153,15 @@ export default function AutomaticSetup() {
   function clearReference(unavailable = false) {
     try { sessionStorage.removeItem('nimbusops.setup.job.v1'); sessionStorage.removeItem(intentStorage); }
     catch { setError('Unable to clear local storage.'); return; }
-    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected('');
+    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false);
     setError(unavailable ? 'Only the local reference was cleared; the job was not cancelled. Reconcile the prior installation before trying that target again.' : '');
   }
   return <section className="space-y-4" aria-label="Automatic Setup">
     <h2 className="text-xl font-semibold">Automatic Setup — recommended</h2>
     <p>Only operator-authorized Ubuntu 24.04 amd64 targets are available. SSH credentials and host keys are configured securely on the server, never entered in this browser.</p>
-    {loaded && targets.length === 0 && <p>No authorized targets. Ask the operator to configure SSH authorization, or use Manual Bootstrap.</p>}
+    {loaded && targets.length === 0 && <p>No authorized targets yet. Add one below, or use Manual Bootstrap.</p>}
     {error && <p role="alert">{error}</p>}
+    {!jobId && !intent && <TargetRegistration onRegistered={target => setTargets(current => [...current, target])} />}
     {intent && !jobId && <div><p>Confirmation reference: {intent.key}. Installation may already be running.</p>
       <Button disabled={busy} onClick={recover}>Recover same confirmation</Button>
       {rejected && <Button disabled={busy} onClick={() => clearReference()}>Clear rejected confirmation</Button>}</div>}
@@ -172,6 +186,8 @@ export default function AutomaticSetup() {
       </li>)}</ul>
       {job?.state === 'SUCCEEDED' ? <p>Enrollment, fresh heartbeat and telemetry verified.</p> : <p>Service startup alone is not proof of success.</p>}
       {job?.reconciliation_required && <p>Do not reinstall or reenroll. An uncertain outcome requires operator reconciliation; blind retry is blocked.</p>}
+      {job?.reconciliation_allowed && !reconciled && <Button disabled={busy || !!intent} onClick={reconcileJob}>Reconcile this failed installation</Button>}
+      {reconciled && <p aria-live="polite">Reconciliation complete. Run a fresh preflight and confirmation before retrying this target.</p>}
       <Button onClick={() => setDetailRefresh(value => value + 1)}>Refresh job status</Button>
       {!intent && job && ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.state) && !job.reconciliation_required && <Button onClick={() => clearReference()}>Add another server</Button>}
       {!intent && missing && <Button onClick={() => clearReference(true)}>Clear unavailable job reference</Button>}

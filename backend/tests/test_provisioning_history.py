@@ -208,7 +208,7 @@ def test_detail_extends_metadata_preserving_retry_and_safe_events(
     response = client.get(PREFIX + "/job-104", headers=history["owner"])
     assert response.status_code == 200
     detail = response.json()
-    assert set(detail) == METADATA_KEYS | {"retry_allowed", "events"}
+    assert set(detail) == METADATA_KEYS | {"retry_allowed", "reconciliation_allowed", "events"}
     assert detail["method"] == "Automatic Setup"
     assert detail["target_id"] == "target"
     assert detail["operation"] == "INSTALL"

@@ -184,7 +184,7 @@ it('requires target review and explicit approval before dispatch', async () => {
   const install = await screen.findByRole('button', {name: 'Confirm installation'});
   expect(install).toBeDisabled();
   expect(confirm).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('checkbox', {name: /I authorize these changes/i}));
   fireEvent.click(install);
   await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
   expect(sessionStorage.getItem('nimbusops.setup.job.v1')).toBe('j');
@@ -209,7 +209,7 @@ it('persists intent before dispatch and reuses its key after a lost response', a
   render(<AutomaticSetup />);
   fireEvent.change(await screen.findByLabelText('Authorized target'), {target: {value: 'target'}});
   fireEvent.click(screen.getByRole('button', {name: 'Read-only preflight'}));
-  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.click(await screen.findByRole('checkbox', {name: /I authorize these changes/i}));
   fireEvent.click(screen.getByRole('button', {name: 'Confirm installation'}));
   const recover = await screen.findByRole('button', {name: 'Recover same confirmation'});
   await waitFor(() => expect(recover).not.toBeDisabled());
@@ -229,7 +229,7 @@ it('does not dispatch when durable confirmation storage is blocked', async () =>
   render(<AutomaticSetup />);
   fireEvent.change(await screen.findByLabelText('Authorized target'), {target: {value: 'target'}});
   fireEvent.click(screen.getByRole('button', {name: 'Read-only preflight'}));
-  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.click(await screen.findByRole('checkbox', {name: /I authorize these changes/i}));
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage blocked'); });
   fireEvent.click(screen.getByRole('button', {name: 'Confirm installation'}));
   expect(await screen.findByRole('alert')).toHaveTextContent(/storage blocked/i);

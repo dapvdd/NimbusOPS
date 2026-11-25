@@ -190,9 +190,9 @@ def test_running_state_and_http_health_are_distinct(monkeypatch):
     r = Runner(labels=OWNED, ps_out="Up 5 seconds")
 
     def probe_false(self, port, timeout=5.0):
-        return False
+        return None
 
-    monkeypatch.setattr(DockerExecutor, "probe_http", probe_false)
+    monkeypatch.setattr(DockerExecutor, "probe_status", probe_false)
     out = DockerExecutor(runner=r).execute(
         {"op_type": "START", "deployment_id": DEP, "template": {"container_name": NAME, "host_port": 8080}}
     )

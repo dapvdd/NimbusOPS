@@ -60,6 +60,26 @@ def test_deploy_to_docker_disabled_host_403(client, online_host):
         db.close()
 
 
+def test_deploy_rejects_known_telemetry_only_host(client, online_host):
+    admin = _login_admin(client)
+    host_id, _ = online_host
+    assert _patch_docker(client, admin, host_id, True).status_code == 200
+    with _db() as db:
+        from backend.app.models import Host
+
+        host = db.get(Host, host_id)
+        host.agent_mode = "telemetry-only"
+        db.commit()
+    resp = client.post(
+        "/api/v1/applications/deploy",
+        headers={"Authorization": f"Bearer {admin}"},
+        json={"host_id": host_id, "template_key": "nginx-demo"},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "DOCKER_UNAVAILABLE"
+    assert "telemetry-only" in resp.json()["error"]["message"]
+
+
 def test_deploy_after_docker_enabled_202(client, online_host):
     admin = _login_admin(client)
     host_id, _ = online_host

@@ -366,13 +366,14 @@ class DockerExecutor:
                 "error_code": "VERIFY_FAILED",
                 "error_message": f"container not running after deploy (state={state!r})",
             }
-        http_ok = self.probe_http(host_port) if host_port else None
+        status = self.probe_status(host_port) if host_port else None
         return {
             "status": "SUCCEEDED",
             "result": {
                 "container_id": name,
                 "container_state": state,
-                "http_ok": http_ok,
+                "http_ok": status == 200 if host_port else None,
+                "http_status": status,
                 **({"app_url": f"http://localhost:{host_port}/"} if host_port else {}),
             },
         }
@@ -541,11 +542,15 @@ class DockerExecutor:
         """Public wrapper: read-only inventory snapshot."""
         return self._inventory()
 
-    def probe_http(self, port: int, timeout: float = 5.0) -> bool:
-        """HTTP availability probe; False on any failure (never raises)."""
+    def probe_status(self, port: int, timeout: float = 5.0) -> int | None:
+        """Exact HTTP status observed on the target's loopback port; None on error."""
         try:
             with httpx.Client(timeout=timeout) as client:
                 resp = client.get(f"http://127.0.0.1:{port}/")
-                return 200 <= resp.status_code < 400
+                return int(resp.status_code)
         except httpx.HTTPError:
-            return False
+            return None
+
+    def probe_http(self, port: int, timeout: float = 5.0) -> bool:
+        """True only for an exact HTTP 200; False on any other status or error."""
+        return self.probe_status(port, timeout) == 200

@@ -187,6 +187,7 @@ function AppStateBadge({ app }: { app: ManagedApp }) {
         Last HTTP probe: {app.http_ok === true ? "Passed" : app.http_ok === false ? "Failed" : "No result"}
         {typeof app.http_ok === "boolean" ? " (probe time unavailable)" : ""}
       </span>
+      {typeof app.http_status === "number" && <span className="text-ink-300">HTTP status: {app.http_status}</span>}
     </div>
   );
 }

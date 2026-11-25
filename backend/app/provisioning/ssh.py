@@ -12,6 +12,35 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def validate_app_access_url(value: str) -> str:
+    """Validate an operator-supplied browser URL without accepting credentials."""
+    if not isinstance(value, str):
+        raise ValueError("invalid application access URL")
+    if not value:
+        return ""
+    parts = urlsplit(value)
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or not re.fullmatch(r"[A-Za-z0-9._-]+", parts.hostname)
+        or parts.username is not None
+        or parts.password is not None
+        or parts.query
+        or parts.fragment
+        or "\\" in value
+        or any(part == ".." for part in parts.path.split("/"))
+    ):
+        raise ValueError("invalid application access URL")
+    try:
+        port = parts.port
+    except ValueError:
+        raise ValueError("invalid application access URL") from None
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("invalid application access URL")
+    return value
 
 
 @dataclass(frozen=True)
@@ -25,6 +54,9 @@ class Target:
     machine_id: str
     port: int = 22
     ca_bundle: str | None = None
+    instance: str = ""
+    agent_mode: str = "telemetry-only"
+    app_access_url: str = ""
 
     def __post_init__(self) -> None:
         if self.ca_bundle is not None and (
@@ -41,6 +73,11 @@ class Target:
             raise ValueError("explicit machine binding required")
         if not 1 <= self.port <= 65535:
             raise ValueError("invalid SSH port")
+        if self.instance and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", self.instance):
+            raise ValueError("invalid installation instance")
+        if self.agent_mode not in ("telemetry-only", "executor"):
+            raise ValueError("invalid agent mode")
+        validate_app_access_url(self.app_access_url)
         for value in (self.identity_file, self.known_hosts):
             if not value.startswith("/") or any(c in value for c in "\r\n\x00"):
                 raise ValueError("absolute server-side credential references required")
@@ -103,13 +140,22 @@ def ssh_argv(target: Target) -> list[str]:
 PREFLIGHT = """set -eu
 . /etc/os-release
 printf '%s\\n' "$ID" "$VERSION_ID" "$(uname -m)" "$(hostname)" "$(cat /etc/machine-id)"
-if sudo -n test -e /var/lib/nimbusops-agent/agent.json; then
+if sudo -n test -e {state}/agent.json; then
   printf 'existing\\n'
 else
-  sudo -n test ! -e /var/lib/nimbusops-agent/agent.json
+  sudo -n test ! -e {state}/agent.json
+  sudo -n test ! -e {unit}
   printf 'clean\\n'
 fi
 """
+
+
+def preflight_script(target: Target) -> str:
+    suffix = f"-{target.instance}" if target.instance else ""
+    return PREFLIGHT.format(
+        state=f"/var/lib/nimbusops-agent{suffix}",
+        unit=f"/etc/systemd/system/nimbusops-agent{suffix}.service",
+    )
 
 
 def parse_preflight(target: Target, output: str) -> dict[str, str]:
@@ -139,7 +185,7 @@ def preflight(target: Target) -> dict[str, str]:
     try:
         result = subprocess.run(
             ssh_argv(target) + ["bash -s"],
-            input=PREFLIGHT,
+            input=preflight_script(target),
             text=True,
             capture_output=True,
             timeout=30,
@@ -152,8 +198,55 @@ def preflight(target: Target) -> dict[str, str]:
     return parse_preflight(target, result.stdout)
 
 
-AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-fullmvp3-ubuntu24.04-amd64.tar.gz"
-AGENT_SHA256 = "4d9e74a16b5b86d813939daf1a9859806dc2d2d9d53a5ba99c255495d0a5460e"
+def namespace_installer(source: str, instance: str) -> str:
+    """Rename every installer-owned resource for an isolated installation.
+
+    Blank instance keeps the canonical paths used by historical hosts. The
+    pinned archive is never modified on disk; only its extracted install.sh is
+    adapted, with exact replacement of the fixed resource prefix.
+    """
+    if not instance:
+        return source
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", instance):
+        raise ValueError("INVALID_INSTALLATION_INSTANCE")
+    return source.replace("nimbusops-agent", f"nimbusops-agent-{instance}")
+
+
+def configure_installer_mode(source: str, mode: str) -> str:
+    """Opt in to executor mode without modifying the pinned archive on disk."""
+    if mode == "telemetry-only":
+        return source
+    if mode != "executor":
+        raise ValueError("INVALID_AGENT_MODE")
+    flag = " --telemetry-only"
+    if source.count(flag) != 3:
+        raise ValueError("INSTALLER_CONTRACT_CHANGED")
+    match = re.search(
+        r'^id (nimbusops-agent(?:-[a-z0-9-]+)?) >/dev/null 2>&1 \|\| useradd ',
+        source,
+        re.MULTILINE,
+    )
+    if match is None:
+        raise ValueError("INSTALLER_CONTRACT_CHANGED")
+    user = match.group(1)
+    user_line = (
+        f'id {user} >/dev/null 2>&1 || useradd --system --home-dir "$state" '
+        f"--shell /usr/sbin/nologin {user}"
+    )
+    if source.count(user_line) != 1 or source.count("ReadWritePaths=$state") != 1:
+        raise ValueError("INSTALLER_CONTRACT_CHANGED")
+    source = source.replace(flag, "")
+    source = source.replace(
+        user_line,
+        user_line
+        + "\ngetent group docker >/dev/null 2>&1 || { echo 'Docker group is required for executor mode' >&2; exit 2; }"
+        + f"\nusermod -aG docker {user}",
+    )
+    return source.replace("ReadWritePaths=$state", "ReadWritePaths=$state /run/docker.sock")
+
+
+AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-p0-selfservice2-ubuntu24.04-amd64.tar.gz"
+AGENT_SHA256 = "0598a5472e8fcf33ab05805921a3eb18cc57294d51ef63ca1664d401021744a0"
 
 
 def adapt_installer(source: str) -> str:
@@ -283,18 +376,10 @@ class InstallOutcomeUnknown(ValueError):
         self.exit_status = self.evidence.transport_exit_status
 
 
-def install(target: Target, origin: str, token: str) -> InstallEvidence:
-    """Execute the pinned installer with an explicit noninteractive input adapter.
-
-    The verified archive is immutable. Only its two terminal-input lines are
-    adapted, with exact-match assertions, because the existing manual installer
-    reads /dev/tty. No new enrollment protocol or credential persistence.
-    SSH failures are ambiguous: callers MUST reconcile, never blindly retry.
-    """
+def install_script(target: Target, origin: str) -> str:
+    """Build the bounded remote wrapper for the pinned, immutable installer."""
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin):
         raise ValueError("HTTPS_ORIGIN_REQUIRED")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,1024}", token):
-        raise ValueError("INVALID_BOOTSTRAP_INPUT")
     import inspect
 
     ca_download = (
@@ -304,21 +389,32 @@ def install(target: Target, origin: str, token: str) -> InstallEvidence:
         f" --ca-bundle {shlex.quote(target.ca_bundle)}" if target.ca_bundle else ""
     )
 
-    adapter = inspect.getsource(adapt_installer) + """
+    adapter = (
+        "import re\n"
+        + inspect.getsource(adapt_installer)
+        + "\n"
+        + inspect.getsource(namespace_installer)
+        + "\n"
+        + inspect.getsource(configure_installer_mode)
+        + f"""
 from pathlib import Path
 p = Path("install.sh")
-p.write_text(adapt_installer(p.read_text()))
+adapted = namespace_installer(adapt_installer(p.read_text()), {target.instance!r})
+p.write_text(configure_installer_mode(adapted, {target.agent_mode!r}))
 """
+    )
+    suffix = f"-{target.instance}" if target.instance else ""
     script = f"""set +x
 set -eu
 # Only the wrapper can write the protocol channel; installer output is discarded.
 exec 3>&1
 exec >/dev/null 2>&1
 umask 077
-exec 9>/run/nimbusops-agent-install.lock
+exec 9>/run/nimbusops-agent-install{suffix}.lock
 flock -n 9 || exit 73
 printf 'NIMBUSOPS/1 LOCK_ACQUIRED\\n' >&3
-test ! -e /var/lib/nimbusops-agent/agent.json
+test ! -e /var/lib/nimbusops-agent{suffix}/agent.json
+test ! -e /etc/systemd/system/nimbusops-agent{suffix}.service
 printf 'NIMBUSOPS/1 IDENTITY_ABSENT\\n' >&3
 IFS= read -r bootstrap
 work=$(mktemp -d)
@@ -340,6 +436,19 @@ unset bootstrap
 printf 'NIMBUSOPS/1 INSTALLER_EXIT %s\\n' "$installer_status" >&3
 exit "$installer_status"
 """
+    return script
+
+
+def install(target: Target, origin: str, token: str) -> InstallEvidence:
+    """Execute the pinned installer with an explicit noninteractive input adapter.
+
+    The verified archive is immutable. Only its terminal-input lines and its
+    resource prefix (for isolated instances) are adapted. SSH failures are
+    ambiguous: callers MUST reconcile, never blindly retry.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,1024}", token):
+        raise ValueError("INVALID_BOOTSTRAP_INPUT")
+    script = install_script(target, origin)
     try:
         result = _run_install(
             ssh_argv(target) + ["sudo -n bash -c " + shlex.quote(script)],

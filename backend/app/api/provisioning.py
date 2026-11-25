@@ -6,19 +6,22 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
 from ..models import Operator
 from ..models.provisioning import ProvisioningEvent, ProvisioningJob
-from ..provisioning.ssh import Target, load_targets, preflight
+from ..provisioning.ssh import Target, load_targets, preflight, validate_app_access_url
+from ..provisioning.registration import profiles, register_target
+from pydantic import IPvAnyAddress
 from ..services.provisioning import (
     confirm_plan,
     confirmation_hash,
     recover_confirmation,
     reconcile_admitted_failure,
+    reconciliation_eligibility,
     retry_plan,
     save_plan,
 )
@@ -74,14 +77,65 @@ def inspect_target(
         "validation_id": plan.id,
         "approval_hash": plan.plan_hash,
         "expires_at": plan.expires_at,
-        "changes": [
-            "Install pinned telemetry-only agent",
-            "Create dedicated service user",
-            "Create and enable systemd service",
-            "No Docker permissions",
-        ],
+        "changes": (
+            [
+                "Install pinned executor agent",
+                "Create dedicated service user",
+                "Create and enable systemd service",
+                "Install executor agent with Docker socket access",
+            ]
+            if target.agent_mode == "executor"
+            else [
+                "Install pinned telemetry-only agent",
+                "Create dedicated service user",
+                "Create and enable systemd service",
+                "No Docker permissions",
+            ]
+        ),
         "installation_enabled": True,
     }
+
+
+class RegisterTargetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hostname: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}$")
+    address: IPvAnyAddress
+    port: int = Field(default=22, ge=1, le=65535)
+    username: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}$")
+    profile_id: str = Field(min_length=1, max_length=255)
+    machine_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    instance: str = Field(default="", pattern=r"^$|^[a-z0-9][a-z0-9-]{0,31}$")
+    agent_mode: Literal["telemetry-only", "executor"] = "telemetry-only"
+    app_access_url: str = Field(default="", max_length=512)
+
+    @field_validator("app_access_url")
+    @classmethod
+    def _valid_access_url(cls, value: str) -> str:
+        return validate_app_access_url(value)
+
+
+@router.get("/profiles")
+def ssh_profiles(op: Annotated[Operator, Depends(admin)]) -> dict[str, Any]:
+    try:
+        return {"profiles": [{"id": key, "authentication": "SSH key"} for key in profiles()]}
+    except (ValueError, OSError):
+        raise HTTPException(503, "SSH_PROFILES_INVALID") from None
+
+
+@router.post("/targets", status_code=201)
+def add_target(req: RegisterTargetRequest,
+               op: Annotated[Operator, Depends(admin)]) -> dict[str, str]:
+    metadata = req.model_dump(exclude={"profile_id"})
+    metadata["address"] = str(req.address)
+    try:
+        target = register_target(req.profile_id, **metadata)
+    except ValueError as exc:
+        allowed = {"SSH_PROFILE_NOT_CONFIGURED", "TARGET_REGISTRATION_NOT_CONFIGURED",
+                   "TARGET_ALREADY_REGISTERED", "TARGET_REGISTRATION_BUSY"}
+        raise HTTPException(409, str(exc) if str(exc) in allowed else "TARGET_POLICY_INVALID") from None
+    except OSError:
+        raise HTTPException(503, "TARGET_POLICY_NOT_WRITABLE") from None
+    return {"id": target.id, "hostname": target.hostname, "address": target.address}
 
 
 class ConfirmRequest(PreflightRequest):
@@ -193,6 +247,7 @@ def job_status(
         "retry_allowed": job.state == "FAILED"
         and not job.reconciliation_required
         and job.step == "REVALIDATE",
+        "reconciliation_allowed": reconciliation_eligibility(db, job),
         "events": [
             {
                 "sequence": e.sequence,
