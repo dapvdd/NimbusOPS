@@ -398,7 +398,24 @@ def test_protocol_rejects_incomplete_unknown_and_unbounded_numeric_records(monke
     assert caught.value.evidence.installer_exit_status is None
 
 
-def test_privileged_runner_is_opt_in_and_replaces_sudo_exactly(monkeypatch):
+def test_preflight_sends_exact_lf_bytes_to_ssh(monkeypatch):
+    import subprocess
+    from backend.app.provisioning.ssh import preflight
+
+    target = Target("test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32)
+
+    def run(argv, *, input, **kwargs):
+        assert isinstance(input, bytes) and b"\r" not in input
+        assert not kwargs.get("text")
+        return subprocess.CompletedProcess(
+            argv, 0, b"ubuntu\n24.04\nx86_64\nnew-vm\n" + b"a" * 32 + b"\nclean\n"
+        )
+
+    monkeypatch.setattr("backend.app.provisioning.ssh.subprocess.run", run)
+    assert preflight(target)["identity"] == "absent"
+
+
+def test_privileged_runner_constrains_sudo_to_the_helper(monkeypatch):
     """A narrow root-owned rehearsal runner must not alter the default path."""
     import shlex
     from types import SimpleNamespace
@@ -420,12 +437,11 @@ def test_privileged_runner_is_opt_in_and_replaces_sudo_exactly(monkeypatch):
     monkeypatch.setattr("backend.app.provisioning.ssh._run_install", run)
     monkeypatch.setenv("NIMBUSOPS_PRIVILEGED_RUNNER", "/usr/local/sbin/nimbusops-p0")
     script = preflight_script(target)
-    assert "sudo -n" not in script
-    assert "/usr/local/sbin/nimbusops-p0 test -e /var/lib/nimbusops-agent-demo/agent.json" in script
+    assert "sudo -n /usr/local/sbin/nimbusops-p0 test -e /var/lib/nimbusops-agent-demo/agent.json" in script
 
     install(target, "https://127.0.0.1:28443", "ephemeral")
     command = shlex.split(captured["command"])
-    assert command[:3] == ["/usr/local/sbin/nimbusops-p0", "bash", "-c"]
+    assert command[:5] == ["sudo", "-n", "/usr/local/sbin/nimbusops-p0", "bash", "-c"]
     assert "ephemeral" not in command
 
 

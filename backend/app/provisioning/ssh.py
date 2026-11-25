@@ -152,7 +152,7 @@ def privileged_argv(args: list[str]) -> list[str]:
         or ".." in runner.split("/")
     ):
         raise ValueError("INVALID_PRIVILEGED_RUNNER")
-    return [runner, *args]
+    return ["sudo", "-n", runner, *args]
 
 
 PREFLIGHT = """set -eu
@@ -204,8 +204,8 @@ def preflight(target: Target) -> dict[str, str]:
     try:
         result = subprocess.run(
             ssh_argv(target) + ["bash -s"],
-            input=preflight_script(target),
-            text=True,
+            # Preserve LF on Windows: Bash reads the exact script from stdin.
+            input=preflight_script(target).encode("utf-8"),
             capture_output=True,
             timeout=30,
             check=False,
@@ -214,7 +214,7 @@ def preflight(target: Target) -> dict[str, str]:
         raise ValueError("SSH_PREFLIGHT_UNAVAILABLE") from None
     if result.returncode:
         raise ValueError("SSH_PREFLIGHT_REJECTED")
-    return parse_preflight(target, result.stdout)
+    return parse_preflight(target, result.stdout.decode("utf-8"))
 
 
 def namespace_installer(source: str, instance: str) -> str:
