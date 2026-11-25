@@ -111,6 +111,31 @@ sudoers before enabling only the limited runner. Product root payload pin:
   It checks the exact VM/lock and prints only redacted journal categories.
   It does not repair the job, release ownership, or assert an installer exit.
 
+## Administrative cancellation for the legacy job
+
+The old job has no trustworthy installer exit. Keep the configured target
+unchanged until cancellation is completed; both phases check the original
+policy and generation. Do not use the reconciliation endpoint.
+
+1. Enable `NIMBUSOPS_LEGACY_CANCEL_JOB` on the backend for the exact job only.
+   As the original ADMIN, `POST /api/v1/provisioning/jobs/{job_id}/administrative-cancellation`
+   with `{"reason":"EXIT_RECORD_UNAVAILABLE"}`. The token is revoked and job
+   processing blocked, but the reservation remains held.
+2. After approval, run the verified [VM transition bundle](../scripts/p0/complete-legacy-and-prepare-durable.sh)
+   once. It rejects active execution and unexpected state, preserves verified
+   demo files and the account, removes that account's Docker group membership,
+   verifies agent HTTPS 200 with the demo CA without enrollment, and updates
+   the scoped helper pins. It does not change the historical agent, historical
+   CA, sudoers, or Docker objects.
+3. As the same ADMIN, `POST .../administrative-cancellation/completion`. The
+   backend verifies a root receipt via pinned SSH under the demo lock and
+   rechecks revocation, no enrollment, and matching ownership before release.
+   History records `CANCELLED / ADMIN_CANCELLATION_VERIFIED`, not an installer
+   exit. Both calls are idempotent while the exact-job runtime setting is enabled.
+4. Then update the existing target and profile with the explicit CA, enable
+   `NIMBUSOPS_DURABLE_INSTALL=1` for the worker, and redo UI preflight and
+   confirmation against the same registered target.
+
 ## Exact UI flow
 
 1. Windows dashboard: <http://127.0.0.1:53076/>. Existing private login is in

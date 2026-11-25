@@ -313,6 +313,7 @@ def _run_once(db: Session, targets: dict[str, Target], origin: str) -> None:
         select(ProvisioningJob).where(
             ProvisioningJob.state.in_(("RUNNING", "VERIFYING", "FAILED")),
             ProvisioningJob.reconciliation_required.is_(True),
+            ProvisioningJob.cancel_requested_at.is_(None),
         )
     ).all():
         token_id = json.loads(job.plan_json).get("bootstrap_token_id")

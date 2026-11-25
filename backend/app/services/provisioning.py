@@ -297,7 +297,7 @@ def reconciliation_eligibility(db: Session, job: ProvisioningJob) -> bool:
         return False
     if job.state not in ("VERIFYING", "FAILED") or not job.reconciliation_required:
         return False
-    if job.expected_host_id is not None:
+    if job.expected_host_id is not None or job.cancel_requested_at is not None:
         return False
     if db.scalar(
         select(ProvisioningEvent)
@@ -405,6 +405,7 @@ def reconcile_admitted_failure(db: Session, job_id: str, actor_id: str) -> str:
             or job.step != "INSTALL_ADMITTED"
             or job.state not in ("VERIFYING", "FAILED")
             or not job.reconciliation_required
+            or job.cancel_requested_at is not None
             or job.expected_host_id is not None
             or not hostname
             or token is None

@@ -150,6 +150,59 @@ def test_active_worker_prevents_reconciliation(client, db_session, admitted_fail
     assert db_session.get(ProvisioningOwnership, target.id).disposition == "HELD"
 
 
+def test_admin_cancellation_revokes_without_releasing_unverified_job(
+    client, db_session, admitted_failure, monkeypatch
+):
+    job, target, headers = admitted_failure
+    monkeypatch.setenv("NIMBUSOPS_LEGACY_CANCEL_JOB", job.id)
+    outcome = db_session.scalar(select(ProvisioningEvent).where(
+        ProvisioningEvent.job_id == job.id,
+        ProvisioningEvent.code == "INSTALL_TRANSPORT_FAILED",
+    ))
+    outcome.safe_detail_json = '{"transport_exit_status":255}'
+    db_session.commit()
+    url = f"/api/v1/provisioning/jobs/{job.id}/administrative-cancellation"
+    assert client.post(url, json={"reason": "EXIT_RECORD_UNAVAILABLE"}).status_code == 401
+    response = client.post(url, headers=headers, json={"reason": "EXIT_RECORD_UNAVAILABLE"})
+    assert response.status_code == 200, response.text
+    assert response.json()["disposition"] == "AWAITING_VERIFIED_CLEANUP"
+    assert client.post(url, headers=headers, json={"reason": "EXIT_RECORD_UNAVAILABLE"}).json() == response.json()
+    assert client.post(url + "/completion", headers=headers).status_code == 409
+    db_session.expire_all()
+    assert db_session.get(ProvisioningOwnership, target.id).disposition == "HELD"
+    token = db_session.get(BootstrapToken, json.loads(job.plan_json)["bootstrap_token_id"])
+    assert token.revoked_at is not None and token.consumed_at is None
+    audit = db_session.scalars(select(ProvisioningEvent).where(
+        ProvisioningEvent.job_id == job.id, ProvisioningEvent.code == "ADMIN_CANCELLATION_APPROVED",
+    )).all()
+    assert len(audit) == 1 and audit[0].actor_id == job.requester_id
+    assert json.loads(audit[0].safe_detail_json)["reason"] == "EXIT_RECORD_UNAVAILABLE"
+    assert new_job(client, target, headers, "still-held").status_code == 409
+    from subprocess import CompletedProcess
+
+    expected_receipt = f"NIMBUSOPS/CANCEL/1 {job.id} {target.id} 1 {target.machine_id}\n"
+    monkeypatch.setattr(ssh, "_run_install", lambda *args, **kwargs: CompletedProcess(
+        args, 0, expected_receipt.replace(" 1 ", " 2 "), "",
+    ))
+    assert client.post(url + "/completion", headers=headers).status_code == 409
+    monkeypatch.setattr(ssh, "_run_install", lambda *args, **kwargs: CompletedProcess(
+        args, 0, expected_receipt, "",
+    ))
+    completion = client.post(url + "/completion", headers=headers)
+    assert completion.status_code == 200, completion.text
+    assert completion.json()["disposition"] == "CANCELLED"
+    history = client.get(url.rsplit("/", 1)[0], headers=headers).json()
+    assert history["state"] == "CANCELLED"
+    assert history["events"][-1]["code"] == "ADMIN_CANCELLATION_VERIFIED"
+    assert len(history["events"][-1]["safe_detail"]["receipt_sha256"]) == 64
+    replacement = new_job(client, target, headers, "after-cancel")
+    assert replacement.status_code == 202
+    assert client.post(url + "/completion", headers=headers).json() == completion.json()
+    db_session.expire_all()
+    owner = db_session.get(ProvisioningOwnership, target.id)
+    assert owner.owner_job_id == replacement.json()["id"] and owner.generation == 2
+
+
 @pytest.mark.parametrize("recoverable", [False, True])
 def test_exit_255_after_admission_never_redispatches(client, db_session, monkeypatch, recoverable):
     import subprocess

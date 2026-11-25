@@ -25,6 +25,7 @@ from ..services.provisioning import (
     retry_plan,
     save_plan,
 )
+from ..services.provisioning_cancellation import administrative_cancellation
 from .operators import require_operator
 
 router = APIRouter(prefix="/api/v1/provisioning")
@@ -260,11 +261,12 @@ def job_status(
     }
 
 
-def safe_event_detail(event: ProvisioningEvent) -> dict[str, int]:
+def safe_event_detail(event: ProvisioningEvent) -> dict[str, int | str]:
     """Explicit allowlist: never expose arbitrary provider text or stored JSON."""
     if event.code not in {
         "INSTALL_COMPLETED", "INSTALL_TIMED_OUT", "INSTALL_CANCELLED",
         "INSTALL_TRANSPORT_FAILED", "INSTALL_REMOTE_FAILURE_PROVEN",
+        "ADMIN_CANCELLATION_APPROVED", "ADMIN_CANCELLATION_VERIFIED",
     }:
         return {}
     try:
@@ -273,7 +275,18 @@ def safe_event_detail(event: ProvisioningEvent) -> dict[str, int]:
         return {}
     if not isinstance(detail, dict):
         return {}
-    result = {}
+    result: dict[str, int | str] = {}
+    if event.code in {"ADMIN_CANCELLATION_APPROVED", "ADMIN_CANCELLATION_VERIFIED"}:
+        if detail.get("reason") == "EXIT_RECORD_UNAVAILABLE":
+            result["reason"] = "EXIT_RECORD_UNAVAILABLE"
+        for key in ("ownership_generation", "approval_sequence"):
+            value = detail.get(key)
+            if type(value) is int and value > 0:
+                result[key] = value
+        receipt = detail.get("receipt_sha256")
+        if event.code == "ADMIN_CANCELLATION_VERIFIED" and isinstance(receipt, str) and len(receipt) == 64 and all(c in "0123456789abcdef" for c in receipt):
+            result["receipt_sha256"] = receipt
+        return result
     keys = ("installer_exit_status",) if event.code == "INSTALL_REMOTE_FAILURE_PROVEN" else (
         "installer_exit_status", "transport_exit_status",
     )
@@ -297,6 +310,39 @@ def retry(
     except ValueError:
         raise HTTPException(409, "UNSAFE_RETRY_REQUIRES_RECONCILIATION") from None
     return {"target_id": target_id, "next": "PREFLIGHT_AND_CONFIRM_REQUIRED"}
+
+
+class AdministrativeCancellationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Literal["EXIT_RECORD_UNAVAILABLE"]
+
+
+def _administrative_cancellation(job_id: str, op: Operator, db: Session, *, complete: bool) -> dict[str, str]:
+    try:
+        return administrative_cancellation(db, job_id, op.id, configured_targets(), complete=complete)
+    except ValueError as exc:
+        db.rollback()
+        code = str(exc)
+        raise HTTPException(404 if code == "JOB_NOT_FOUND" else 409, code) from None
+
+
+@router.post("/jobs/{job_id}/administrative-cancellation")
+def approve_administrative_cancellation(
+    job_id: str,
+    req: AdministrativeCancellationRequest,
+    op: Annotated[Operator, Depends(admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    return _administrative_cancellation(job_id, op, db, complete=False)
+
+
+@router.post("/jobs/{job_id}/administrative-cancellation/completion")
+def complete_administrative_cancellation(
+    job_id: str,
+    op: Annotated[Operator, Depends(admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    return _administrative_cancellation(job_id, op, db, complete=True)
 
 
 @router.post("/jobs/{job_id}/reconcile")

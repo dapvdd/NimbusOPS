@@ -4,6 +4,7 @@ Policy and key files must be managed by the service operator, outside the web
 root. Passwords, private key contents and remote output are never logged.
 """
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -536,6 +537,23 @@ flock -n 9 || exit 73
 [[ -f $jobdir/result && ! -L $jobdir/result ]] || exit 75
 cat -- "$jobdir/result"
 '''
+
+
+def verify_legacy_cleanup(target: Target, job_id: str, generation: int) -> str | None:
+    """Read a root-controlled receipt, with a fresh check under the instance lock."""
+    if not re.fullmatch(r"[a-f0-9-]{36}", job_id) or generation < 1:
+        return None
+    try:
+        result = _run_install(
+            ssh_argv(target) + [shlex.join(privileged_argv(["legacy-cleanup-status"]))],
+            input="", timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    expected = f"NIMBUSOPS/CANCEL/1 {job_id} {target.id} {generation} {target.machine_id}"
+    if result.returncode != 0 or result.stdout not in (expected + "\n", expected + "\r\n"):
+        return None
+    return hashlib.sha256((expected + "\n").encode("ascii")).hexdigest()
 
 
 def read_installer_failure(target: Target, binding: str) -> int | None:
