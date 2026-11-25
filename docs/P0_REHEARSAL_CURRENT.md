@@ -136,6 +136,24 @@ policy and generation. Do not use the reconciliation endpoint.
    `NIMBUSOPS_DURABLE_INSTALL=1` for the worker, and redo UI preflight and
    confirmation against the same registered target.
 
+### Scoped CA correction for the failed transition
+
+The first bundle stopped in the pinned release's `prepare-ca.py` before writing
+the demo CA directory: the original rehearsal PEM was a self-signed server
+certificate without `BasicConstraints` (`x509=1`, `x509_ca=0`). Keep the original
+PEM and the system/historical trust stores unchanged. The revised bundle embeds
+only the public demo CA, installs it at `/etc/nimbusops-p0-demo-ca.pem`, and uses
+the pinned release helper to persist the demo agent bundle. The loopback proxy
+must first serve the matching CA-signed leaf for `127.0.0.1`. The new source path
+is the one to use in step 4, not in the old target's pre-completion policy.
+
+The corrected bundle can resume recognized partial CA, group, or helper state;
+it refuses unexpected state and does not enroll. Its CA checks report a bounded
+reason without printing PEM data. The tokenless probe runs as the demo account
+using the packaged interpreter, agent TLS context, and persisted bundle before
+any receipt is written. Run the Linux CA regression with
+`bash scripts/p0/test-transition-ca.sh` as root in a disposable environment.
+
 ## Exact UI flow
 
 1. Windows dashboard: <http://127.0.0.1:53076/>. Existing private login is in
