@@ -2,7 +2,8 @@
 
 This record supersedes the long interactive preparation block in
 `P0_LIVE_REHEARSAL_RUNBOOK.md`. Do not paste that old block or use its broad
-container teardown. Live product acceptance is still pending.
+container teardown. The live run reached installer start, but stopped on an
+uncertain SSH outcome. No app has been deployed.
 
 ## Verified ADMIN_PREP
 
@@ -27,6 +28,13 @@ container teardown. Live product acceptance is still pending.
   `/home/ubuntuserver/nimbusops-p0-admin.sh`; remote `bash -n` passed, ASCII/LF
   file; remote SHA-256 matches
   `7944519527e3eeef2c67b2205147d4b53a5f2b76c895fcfe2a2b2c2d9940671e`.
+- Follow-up check: dashboard returned HTTP 200 and the VM HTTPS health probe
+  returned `status: ok`; the limited admin helper was still absent. No product
+  provisioning or app verification was performed.
+- Draft Windows tunnel controls: live `status` reported both existing forwards
+  healthy and `start` reused them. Do not use the draft for `stop` or fresh
+  launch yet: review identified a PID-reuse risk in `stop` and a gap in proving
+  reverse-forward admission. Neither existing forward was interrupted.
 
 Run in the VM terminal:
 
@@ -38,6 +46,36 @@ Expected terminal marker: `READY_FOR_P0_REHEARSAL`. The file runs in its own
 shell, reuses the identical CA, rejects unknown collisions, and validates
 sudoers before enabling only the limited runner. Product root payload pin:
 `a013624bf480d1a8193865a24923bd8b80386b5cf700982293317eb965f01a26`.
+
+## PRODUCT_LIVE — blocked, preserve the existing job
+
+- Windows Chromium registered target `c48c65d1-7420-46f5-9c35-8a0e8d2d7d0f`
+  (HTTP 201). The initial preflight HTTP 409 was traced to an overbroad ACL on
+  the controller key copy, CRLF conversion on Bash stdin, and invocation of
+  the root-only helper without `sudo -n`. Tightened the controller key ACL and
+  fixed both code defects without changing the VM helper, sudoers, or payload.
+- Runtime source commit: `e72f7d32416d2c4096f9d695e2987eaccc2193c3`.
+  Verified running backend/worker command, owner, cwd and `PYTHONPATH`, Vite
+  command/cwd, and the corresponding source files against that commit. No
+  `NIMBUSOPS_BUILD_SHA` is set in the processes, so health still says `unknown`.
+  Backend suite: 490 passed, 10 skipped.
+- Preflight HTTP 200; confirmation HTTP 202 created job
+  `fe7aaf42-5140-4cc0-9a26-39ca6c7d23c5`. The job verified the archived agent
+  against the full SHA-256 above and emitted `INSTALL_PHASE_INSTALLER_STARTED`.
+  The last installer observation was `INSTALL_TRANSPORT_FAILED` (SSH exit 255,
+  no installer exit status). The product reported `VERIFYING`,
+  `RECONCILIATION_REQUIRED`, `reconciliation_allowed=false`, `retry_allowed=false`.
+  Do not confirm again, re-enroll, or reconcile this job while disallowed.
+- VM read-only checks: demo directories/venv were partially created, demo unit
+  and identity were absent, no installer subprocess observed, and the historical
+  agent remained active with unchanged CA hash. The transport cause is not
+  established. The Hosts API returned zero hosts; no enrollment, telemetry,
+  Docker authorization, deployment, Stop/Start, or recovery was verified.
+- Windows Chromium dashboard returned HTTP 200; the app navigation returned
+  `ERR_CONNECTION_RESET` (no HTTP status). Existing SSH forwards remain in use;
+  neither was stopped. Screenshots and JSON records are in the private session
+  directory below (`PRODUCT_LIVE_preflight.png`,
+  `PRODUCT_LIVE_setup-reconciliation-required.png`, `PRODUCT_LIVE_setup-result.json`).
 
 ## Exact UI flow
 
