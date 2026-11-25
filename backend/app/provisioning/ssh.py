@@ -6,6 +6,7 @@ root. Passwords, private key contents and remote output are never logged.
 
 import ipaddress
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -137,14 +138,31 @@ def ssh_argv(target: Target) -> list[str]:
     ]
 
 
+def privileged_argv(args: list[str]) -> list[str]:
+    """Opt-in narrow root runner; the default remains explicit `sudo -n`.
+
+    A rehearsal runner is root-owned on the target and validates every
+    argument. It never changes what the product installs or how it enrolls.
+    """
+    runner = os.environ.get("NIMBUSOPS_PRIVILEGED_RUNNER", "")
+    if not runner:
+        return ["sudo", "-n", *args]
+    if (
+        not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_./-]*", runner)
+        or ".." in runner.split("/")
+    ):
+        raise ValueError("INVALID_PRIVILEGED_RUNNER")
+    return [runner, *args]
+
+
 PREFLIGHT = """set -eu
 . /etc/os-release
 printf '%s\\n' "$ID" "$VERSION_ID" "$(uname -m)" "$(hostname)" "$(cat /etc/machine-id)"
-if sudo -n test -e {state}/agent.json; then
+if {sudo} test -e {state}/agent.json; then
   printf 'existing\\n'
 else
-  sudo -n test ! -e {state}/agent.json
-  sudo -n test ! -e {unit}
+  {sudo} test ! -e {state}/agent.json
+  {sudo} test ! -e {unit}
   printf 'clean\\n'
 fi
 """
@@ -153,6 +171,7 @@ fi
 def preflight_script(target: Target) -> str:
     suffix = f"-{target.instance}" if target.instance else ""
     return PREFLIGHT.format(
+        sudo=shlex.join(privileged_argv([])),
         state=f"/var/lib/nimbusops-agent{suffix}",
         unit=f"/etc/systemd/system/nimbusops-agent{suffix}.service",
     )
@@ -451,7 +470,7 @@ def install(target: Target, origin: str, token: str) -> InstallEvidence:
     script = install_script(target, origin)
     try:
         result = _run_install(
-            ssh_argv(target) + ["sudo -n bash -c " + shlex.quote(script)],
+            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", script]))],
             input=token + "\n",
             timeout=600,
         )
