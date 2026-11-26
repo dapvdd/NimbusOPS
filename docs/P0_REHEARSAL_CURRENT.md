@@ -154,6 +154,14 @@ using the packaged interpreter, agent TLS context, and persisted bundle before
 any receipt is written. Run the Linux CA regression with
 `bash scripts/p0/test-transition-ca.sh` as root in a disposable environment.
 
+`/run` is tmpfs: a guest reboot removes `/run/nimbusops-agent-install-demo.lock`.
+A preparer must not require it to pre-exist. The bundle now reports the exact
+lock cause (`lock-file-is-symlink`, `lock-file-not-regular`,
+`lock-file-metadata expected=… actual=…`, `installer-active`), and recreates a
+missing lock as root-controlled 0600 with `noclobber` before acquiring it. An
+existing nonconforming file is never silently repaired. Regression:
+`bash scripts/p0/test-transition-lock.sh` as root in a disposable environment.
+
 ## Exact UI flow
 
 1. Windows dashboard: <http://127.0.0.1:53076/>. Existing private login is in

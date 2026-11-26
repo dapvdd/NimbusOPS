@@ -5,7 +5,7 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset BASH_ENV ENV CDPATH PYTHONPATH PYTHONHOME
 umask 077
-die() { printf 'P0_REFUSED %s\n' "$1" >&2; exit 1; }
+die() { { printf 'P0_REFUSED'; printf ' %s' "$@"; printf '\n'; } >&2; exit 1; }
 sha() { sha256sum -- "$1" | cut -d' ' -f1; }
 machine=aad2ec2ba41a4093ba48bf984d1d9f2d
 job=fe7aaf42-5140-4cc0-9a26-39ca6c7d23c5
@@ -101,9 +101,22 @@ PEM
 }
 lock_exact_machine() {
     [[ $EUID == 0 && $(cat /etc/machine-id) == "$machine" && $(hostname) == ubuntuserver ]] || die machine
-    file_mode "$lock" 0:0:600:1 || die lock-file
-    exec 9<"$lock"
-    flock -n 9 || die installer-active
+    [[ ! -L $lock ]] || die lock-file-is-symlink path="$lock"
+    if absent "$lock"; then
+        # /run is tmpfs: a guest reboot clears the installer lock. Recreate it
+        # only with the pinned root-owned 0600 metadata, with noclobber so a
+        # racing creator cannot be truncated, then acquire it before mutation.
+        set -o noclobber
+        exec 9>"$lock" || die lock-file-create-failed path="$lock"
+        set +o noclobber
+    else
+        [[ -f $lock ]] || die lock-file-not-regular path="$lock"
+        local meta
+        meta=$(stat -c '%u:%g:%a:%h' -- "$lock" 2>/dev/null) || die lock-file-stat-failed path="$lock"
+        [[ $meta == 0:0:600:1 ]] || die lock-file-metadata expected=0:0:600:1 actual="$meta" path="$lock"
+        exec 9<"$lock" || die lock-file-open-failed path="$lock"
+    fi
+    flock -n 9 || die installer-active path="$lock"
 }
 
 quiescent() {
@@ -210,7 +223,7 @@ fi
 quiescent
 [[ $(id -G "$account") == 985 ]] || die unexpected-demo-membership
 {
-    printf '%s\n' '#!/usr/bin/env bash' 'set +x' 'set -euo pipefail' 'export PATH=/usr/sbin:/usr/bin:/sbin:/bin'
+    printf '%s\n' '#!/usr/bin/env bash' 'set +x' 'set -euo pipefail' 'export PATH=/usr/sbin:/usr/bin:/sbin:/bin' 'umask 077'
     declare -p machine lock unit state account receipt proof
     declare -f die absent file_mode dir_mode lock_exact_machine quiescent verify_receipt
     printf '%s\n' 'verify_receipt "$@"'
