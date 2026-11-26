@@ -199,3 +199,60 @@ another Add Server install requires a separately prepared authorized identity.
   creation is included.
 - Do not teardown before the user completes their trial. Exact-owner teardown
   and independent revocation are documented in `../scripts/p0/README.md`.
+
+## PRODUCT_LIVE — completed on the existing VM (2026-11-26)
+
+Verified cancellation: the exact legacy job `fe7aaf42-5140-4cc0-9a26-39ca6c7d23c5`
+was completed through `POST .../administrative-cancellation/completion`
+(HTTP 200). It is `CANCELLED / ADMIN_CANCELLATION_VERIFIED` with event sequence
+14, `receipt_sha256=5ea77acfd7647ba44d54b6b586baf6ac47419cde3073b0f3ab2cc02be42b38e7`.
+The old token `4296fc17-be84-4ab6-bd3c-b459f225e331` stays revoked and
+unconsumed; there were zero hosts before the new admission. Evidence:
+`ADMIN_PREP_cancellation-completion.json` and `ADMIN_PREP_post-cancel-readonly.json`
+in the private session directory.
+
+Runtime: local HEAD `1467ab68607b465b1f27eec36294fbee05c1c62b` on
+`integration/full-mvp-rc`, tracked backend/scripts/docs tree matching HEAD,
+no push or merge. Backend PID and worker use that checked-out tree via
+`PYTHONPATH`; the worker has `NIMBUSOPS_DURABLE_INSTALL=1` and the exact-job
+cancellation setting. The existing target `c48c65d1-7420-46f5-9c35-8a0e8d2d7d0f`
+and profile `ubuntu-p0` now pin `/etc/nimbusops-p0-demo-ca.pem`.
+
+Fresh Automatic Setup: preflight HTTP 200 (`identity: absent`), confirmation
+HTTP 202 for job `d1ad2f7b-8c1c-4c13-bcb1-8acf5c5762bf`. Terminal state
+`SUCCEEDED` has `installer_exit_status: 0`, `transport_exit_status: 0`, and
+`FRESH_TELEMETRY_VERIFIED`. Host `49f25b7c-7948-428f-b1dd-5eac2269385d` is
+`ONLINE / ENROLLED`, `agent_mode: executor`, fresh CPU/memory/disk telemetry,
+and Docker was enabled only through the host's own ADMIN checkbox
+(event `DOCKER_ENABLED`, actor `p0-demo-admin`).
+
+Nginx demo: template key `nginx-demo`, image
+`nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8`,
+deployment `8825b6ae-61d6-410d-a21e-0dbc68a14731`, container
+`nimbusops-nginx-demo-49f25b7c`. Operation results: DEPLOY
+`dbe43dbf-754e-4f08-b827-a16864e99a4c`, STOP
+`7efb0607-553f-46c5-b82c-5daa286e0ff4`, START
+`993df4f5-945d-4990-8b39-de8af0b5c177` — all `SUCCEEDED`, with Engine states
+`RUNNING → EXITED → RUNNING`. The agent inventory later confirmed `running`
+for container id `4137f4df7e0a`. Windows Chromium independently returned
+HTTP 200 and title `Welcome to nginx!` from <http://127.0.0.1:53077/> after
+deploy and after Start, and a connection reset while stopped. The operation
+results still report `http_ok: false` because the agent-side probe URL is
+`http://localhost:18080/`; this is recorded separately from the browser HTTP
+result and is not treated as a deployment failure.
+
+Artifact hashes: release archive
+`0598a5472e8fcf33ab05805921a3eb18cc57294d51ef63ca1664d401021744a0` (847343
+bytes), demo CA and persisted bundle
+`ebbb4bb6929e7cf1e1342fd7fba24544165a36567b0f5ebeb06af6c740088e22`, scoped
+helper `96d04b4c83785439b1875071c1c7cff5925981ab2eb84692ca0e2e7941cc65f7`,
+transition bundle `bd39ac8265402ce0436ee7d2929053c544d69b639e154e15151a4d9ddaeabd78`,
+historical CA `5b8c2e8deaf6657f75dd57cee3007e8a5b43473b5f000a378c78e4a345fd3b7e`.
+The demo agent runs as `nimbusops-agent-demo` (uid 993) in groups
+`nimbusops-agent-demo, docker`; the historical agent remains active and the
+sudoers file is unchanged. The demo is intentionally left running for trial.
+
+Trial entry points (loopback only): dashboard <http://127.0.0.1:53076/>,
+application <http://127.0.0.1:53077/>; sign in with the existing private ADMIN
+account. Servers → ubuntuserver → Overview shows telemetry and Docker state;
+Overview → Deployments shows the managed app with Start and Stop controls.
