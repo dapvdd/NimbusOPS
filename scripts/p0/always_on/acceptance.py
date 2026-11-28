@@ -1,7 +1,7 @@
 """Acceptance evidence recorder and verdict logic.
 
 Consumes: evidence rows produced by status, drift, lifecycle, backup and operator gates.
-Produces: record_evidence, verdict, run_checks and a read-only --verdict CLI.
+Produces: record_evidence, verdict, run_checks, --verdict and bounded --check CLIs.
 No result is synthesized from a mock; seam labels never count as PASS.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ from scripts.p0.always_on.common import load_config, utc_now  # noqa: E402
 TEST_IDS = tuple(range(1, 14))
 CATEGORIES = ("reboot", "cert_lifecycle", "network", "tls", "telemetry", "recovery")
 GATED_TESTS = {7: "network_interruption", 8: "reboot"}
+_DEFAULT_CONFIG = Path(__file__).resolve().parent / "config.template.json"
 
 PASS = "PASS"
 SEAM = "ISOLATED_SEAM"
@@ -134,9 +135,54 @@ def _categories_from(rows: dict[int, dict[str, Any]]) -> dict[str, bool]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Always-on acceptance evidence and verdict.")
-    parser.add_argument("--verdict", action="store_true", help="Print the verdict from recorded evidence.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verdict", action="store_true", help="Print the verdict from recorded evidence.")
+    mode.add_argument("--check", metavar="IDS", help="Comma-separated test ids to label and record.")
+    parser.add_argument("--env", type=Path, help="Isolated rehearsal root recorded as an evidence artifact.")
+    parser.add_argument("--gates", default="", help="Comma-separated authorized gate ids.")
     parser.add_argument("--evidence-dir", type=Path, default=_default_evidence_dir())
     args = parser.parse_args(argv)
+
+    if args.env is not None and not args.env.exists():
+        parser.error(f"--env path does not exist: {args.env}")
+
+    gates: set[str] = set()
+    for raw in args.gates.split(","):
+        token = raw.strip()
+        if not token:
+            continue
+        if token not in set(GATED_TESTS.values()):
+            parser.error(f"unknown gate id: {token}")
+        gates.add(token)
+
+    if args.check is not None:
+        test_ids: list[int] = []
+        for raw in args.check.split(","):
+            token = raw.strip()
+            if not token:
+                continue
+            try:
+                test_id = int(token)
+            except ValueError:
+                parser.error(f"invalid test id: {token}")
+            if test_id not in TEST_IDS:
+                parser.error(f"unknown test id: {token}")
+            test_ids.append(test_id)
+        if not test_ids:
+            parser.error("--check requires at least one test id")
+        labels = run_checks(_DEFAULT_CONFIG, args.env or args.evidence_dir, gates)
+        artifacts = [args.env] if args.env is not None else []
+        payload: dict[str, Any] = {
+            "checks": {str(test_id): labels[test_id] for test_id in test_ids},
+            "evidence_dir": str(args.evidence_dir),
+        }
+        if args.env is not None:
+            payload["env"] = str(args.env)
+        for test_id in test_ids:
+            record_evidence(test_id, labels[test_id]["result"], artifacts, args.evidence_dir)
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+
     if not args.verdict:
         parser.print_usage(sys.stderr)
         return 2

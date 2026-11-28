@@ -88,3 +88,59 @@ def test_direct_cli_verdict_works_from_repo_root(tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["verdict"] == "BLOCKED"
+
+
+def _run_acceptance_cli(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    script = Path(__file__).resolve().parents[1] / "acceptance.py"
+    return subprocess.run(
+        [sys.executable, str(script), *args],
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+    )
+
+
+def test_direct_cli_check_labels_seams_and_records_evidence(tmp_path):
+    env = tmp_path / "isolated"
+    env.mkdir()
+    evidence = tmp_path / "evidence"
+    proc = _run_acceptance_cli(
+        "--check", "3,4",
+        "--env", str(env),
+        "--evidence-dir", str(evidence),
+        cwd=Path(__file__).resolve().parents[3],
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads(proc.stdout)
+    assert set(payload["checks"]) == {"3", "4"}
+    assert all(row["result"] == "ISOLATED_SEAM" for row in payload["checks"].values())
+    rows = [
+        json.loads(line)
+        for line in (evidence / "evidence.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert {row["test_id"] for row in rows} == {3, 4}
+    assert all(row["result"] != "PASS" for row in rows)
+    assert all(str(env) in row["artifacts"] for row in rows)
+
+
+def test_direct_cli_check_rejects_unknown_test_id(tmp_path):
+    proc = _run_acceptance_cli(
+        "--check", "3,99",
+        "--evidence-dir", str(tmp_path),
+        cwd=Path(__file__).resolve().parents[3],
+    )
+    assert proc.returncode != 0
+    assert "unknown test id: 99" in proc.stderr.lower()
+
+
+def test_direct_cli_check_rejects_missing_env(tmp_path):
+    missing = tmp_path / "absent"
+    proc = _run_acceptance_cli(
+        "--check", "3",
+        "--env", str(missing),
+        "--evidence-dir", str(tmp_path),
+        cwd=Path(__file__).resolve().parents[3],
+    )
+    assert proc.returncode != 0
+    assert "--env path does not exist" in proc.stderr.lower()
