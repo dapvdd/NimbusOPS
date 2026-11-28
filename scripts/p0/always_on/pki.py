@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 import ipaddress
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -203,6 +204,10 @@ def ceremony(root_dir: Path, issuing_dir: Path) -> dict[str, str]:
 
     # Idempotent: load existing material if already generated.
     if issuing_cert_path.exists() and issuing_key_path.exists():
+        if not root_cert_path.exists():
+            raise FileNotFoundError(
+                f"Issuing material present but root cert missing: {root_cert_path}"
+            )
         root_cert = _load_cert(root_cert_path)
         issuing_cert = _load_cert(issuing_cert_path)
         return {
@@ -297,8 +302,6 @@ def verify_chain(
     # --- Load CA bundle (may contain multiple PEM blocks) ---
     bundle_text = bundle.read_bytes()
     ca_certs: list[x509.Certificate] = []
-    # Split on PEM boundaries
-    import re
     pem_blocks = re.findall(
         rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
         bundle_text,
@@ -311,20 +314,15 @@ def verify_chain(
             pass
 
     # --- Check issuer / signature ---
+    # verify_directly_issued_by handles algorithm negotiation automatically.
     issuer_found = False
     for ca in ca_certs:
-        if ca.subject == server_cert.issuer:
-            # Verify the signature cryptographically.
-            try:
-                ca.public_key().verify(
-                    server_cert.signature,
-                    server_cert.tbs_certificate_bytes,
-                    ec.ECDSA(hashes.SHA256()),
-                )
-                issuer_found = True
-                break
-            except Exception:
-                pass
+        try:
+            server_cert.verify_directly_issued_by(ca)
+            issuer_found = True
+            break
+        except Exception:
+            pass
 
     if not issuer_found:
         reasons.append("no trusted issuer found in bundle")

@@ -1,13 +1,10 @@
 """Tests for scripts/p0/always_on/pki.py — Task 3 (TDD)."""
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from scripts.p0.always_on.common import utc_now
 from scripts.p0.always_on.pki import (
