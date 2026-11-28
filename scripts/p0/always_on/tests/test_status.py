@@ -1,4 +1,4 @@
-"""Tests for scripts/p0/always_on/status.py — Task 9 (TDD)."""
+"""Tests for scripts/p0/always_on/status.py - Task 9 (TDD)."""
 from __future__ import annotations
 
 import json
@@ -339,4 +339,169 @@ def test_default_config_with_env_and_human_output(tmp_path, monkeypatch, capsys)
     assert rc == 0
     out = capsys.readouterr().out
     assert "status=HEALTHY" in out
+
+
+def test_corrupt_fields_in_valid_json_fail_closed_without_crash(tmp_path):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+    (root / "state" / "supervisor-state.json").write_text(
+        json.dumps(
+            {
+                "components": {
+                    "backend": {"status": "HEALTHY", "failures": "bad", "restarts": "not-a-list"},
+                    "worker": "not-a-dict",
+                    "frontend": {"status": "HEALTHY", "failures": True},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    template_cfg = json.loads(
+        (REPO / "scripts" / "p0" / "always_on" / "config.template.json").read_text(encoding="utf-8")
+    )
+    template_cfg["state_root"] = str(root)
+    template_cfg["thresholds"] = {"crash_loop_restarts": "bad", "renew_days": "nope"}
+    cfg_dict = tmp_path / "cfg_dict.json"
+    cfg_dict.write_text(json.dumps(template_cfg), encoding="utf-8")
+
+    rep_dict = collect(cfg_dict, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_dict["exit_code"] == 1
+    assert rep_dict["supervisor"]["state"] == "corrupt"
+    assert rep_dict["components"]["worker"]["status"] == "UNKNOWN"
+
+    cfg_str = tmp_path / "cfg_str.json"
+    cfg_str.write_text(
+        json.dumps({"components": list(_SEVEN), "state_root": str(root)}),
+        encoding="utf-8",
+    )
+    rep_str = collect(cfg_str, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_str["exit_code"] == 1
+    assert rep_str["supervisor"]["state"] == "corrupt"
+    assert rep_str["components"]["frontend"]["failures"] == 0
+
+
+def test_malformed_dict_and_mixed_components_fail_closed(tmp_path):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+
+    cfg_mixed = tmp_path / "mixed.json"
+    cfg_mixed.write_text(
+        json.dumps({"components": ["backend", {"name": "worker", "probe": "http://127.0.0.1:1"}], "state_root": str(root)}),
+        encoding="utf-8",
+    )
+    rep_mixed = collect(cfg_mixed, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_mixed["exit_code"] == 2
+    assert rep_mixed["ok"] is False
+    assert "error" in rep_mixed
+
+    cfg_malformed = tmp_path / "malformed.json"
+    cfg_malformed.write_text(
+        json.dumps({"components": [{"name": "backend"}], "state_root": str(root)}),
+        encoding="utf-8",
+    )
+    rep_malformed = collect(cfg_malformed, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_malformed["exit_code"] == 2
+    assert rep_malformed["ok"] is False
+    assert "error" in rep_malformed
+
+
+def test_dict_key_secrets_and_key_names_redacted(tmp_path):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+    (root / "state" / "supervisor-state.json").write_text(
+        json.dumps(
+            {
+                "components": {
+                    "backend": {
+                        "status": "ALERT",
+                        "reason": {
+                            "token": "raw-secret-123",
+                            "api_key": "raw-api-key-456",
+                            "password": "raw-password-789",
+                            "secret": "raw-secret-abc",
+                            "private_key": "raw-priv-def",
+                            "NIMBUSOPS_TOKEN_PEPPER": "raw-pepper-ghi",
+                        },
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"components": list(_SEVEN), "state_root": str(root)}), encoding="utf-8")
+    dumped = json.dumps(collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1")))
+    for leaked in (
+        "raw-secret-123",
+        "raw-api-key-456",
+        "raw-password-789",
+        "raw-secret-abc",
+        "raw-priv-def",
+        "raw-pepper-ghi",
+        "NIMBUSOPS_TOKEN_PEPPER",
+    ):
+        assert leaked not in dumped
+
+
+def test_restarting_and_warning_normalize_to_warn_not_unknown(tmp_path):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+    sup_state = json.loads((root / "state" / "supervisor-state.json").read_text(encoding="utf-8"))
+    sup_state["components"]["backend"]["status"] = "RESTARTING"
+    (root / "state" / "supervisor-state.json").write_text(json.dumps(sup_state), encoding="utf-8")
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"components": list(_SEVEN), "state_root": str(root)}), encoding="utf-8")
+    report = collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert report["supervisor"]["status"] == "WARN"
+    assert report["status"] == "WARN"
+    assert report["exit_code"] == 1
+
+
+def test_empty_tunnel_state_reported_corrupt_not_missing(tmp_path):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+    (root / "state" / "tunnel-state.json").write_text("{}", encoding="utf-8")
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"components": list(_SEVEN), "state_root": str(root)}), encoding="utf-8")
+    report = collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert report["tunnel"]["state"] == "corrupt"
+    assert report["tunnel"]["status"] == "UNKNOWN"
+
+
+def test_cert_pem_expiry_and_lifecycle_actions(tmp_path, monkeypatch):
+    root = tmp_path / "iso"
+    _seed_healthy_state(root)
+    server_pem = root / "pki" / "issued" / "server" / "server.pem"
+    server_pem.parent.mkdir(parents=True, exist_ok=True)
+    server_pem.write_text("stub-pem", encoding="utf-8")
+
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps({"components": list(_SEVEN), "state_root": str(root)}), encoding="utf-8")
+
+    # Expired on-disk PEM when cert-lifecycle-state.json is missing must still be UNHEALTHY (exit 2)
+    (root / "state" / "cert-lifecycle-state.json").unlink()
+    monkeypatch.setattr(status.pki, "days_remaining", lambda path: 0)
+    rep_expired = collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_expired["cert"]["status"] == "UNHEALTHY"
+    assert rep_expired["exit_code"] == 2
+
+    # Expiring within renew_days when cert-lifecycle-state.json is missing must be WARN (exit 1)
+    monkeypatch.setattr(status.pki, "days_remaining", lambda path: 10)
+    rep_expiring = collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+    assert rep_expiring["cert"]["status"] == "WARN"
+    assert rep_expiring["exit_code"] == 1
+
+    # ROLLBACK / OK and ALERT_7 / OK -> WARN (exit 1)
+    monkeypatch.setattr(status.pki, "days_remaining", lambda path: 80)
+    for act in ("ROLLBACK", "ALERT_7"):
+        (root / "state" / "cert-lifecycle-state.json").write_text(
+            json.dumps({"action": act, "result": "OK"}),
+            encoding="utf-8",
+        )
+        rep = collect(cfg, tmp_path / "missing.sqlite3", Path("scripts/p0/tunnels.ps1"))
+        assert rep["cert"]["status"] == "WARN"
+        assert rep["exit_code"] == 1
+
 

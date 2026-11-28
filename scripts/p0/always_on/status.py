@@ -31,6 +31,9 @@ _PEM_KEY_RE = re.compile(
 _SECRET_KV_RE = re.compile(
     r"(?i)\b(NIMBUSOPS_TOKEN_PEPPER|token|secret|password|api_key)\s*[:=]\s*\S+"
 )
+_SECRET_KEY_RE = re.compile(
+    r"(?i)(?:nimbusops_token_pepper|private[_\s-]*key|api[_\s-]*key|token|secret|password)"
+)
 _BEARER_RE = re.compile(r"(?i)\bBearer\s+\S+")
 
 _SEVERITY = {
@@ -46,6 +49,24 @@ _SEVERITY = {
     "ESCALATED": 2,
     "FAIL": 2,
 }
+_WARN_LABELS = frozenset({"WARN", "WARNING", "RESTARTING"})
+
+
+def _safe_int(value: Any, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_delay(value: Any, default: int | float = 0) -> int | float:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return value
+    return default
 
 
 def _severity(label: Any) -> int:
@@ -54,12 +75,13 @@ def _severity(label: Any) -> int:
     return _SEVERITY.get(label.strip().upper(), 1)
 
 
-def _worst_status(*labels: str) -> str:
-    sev = max((_severity(x) for x in labels), default=1)
+def _worst_status(*labels: Any) -> str:
+    normalized = [str(x).strip().upper() if isinstance(x, str) else "UNKNOWN" for x in labels]
+    sev = max((_severity(x) for x in normalized), default=1)
     if sev >= 2:
         return "UNHEALTHY"
     if sev == 1:
-        return "WARN" if any(x == "WARN" for x in labels) else "UNKNOWN"
+        return "WARN" if any(x in _WARN_LABELS for x in normalized) else "UNKNOWN"
     return "HEALTHY"
 
 
@@ -79,7 +101,15 @@ def _redact(value: Any) -> Any:
     if isinstance(value, str):
         return _scrub_str(value)
     if isinstance(value, dict):
-        return {str(k): _redact(v) for k, v in value.items()}
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            raw_key = str(k)
+            clean_key = _scrub_str(raw_key)
+            if _SECRET_KEY_RE.search(raw_key):
+                out[clean_key] = "[REDACTED]"
+            else:
+                out[clean_key] = _redact(v)
+        return out
     if isinstance(value, list):
         return [_redact(item) for item in value]
     if isinstance(value, tuple):
@@ -120,6 +150,78 @@ def _resolve_state_root(cfg: dict[str, Any], env_root: Path | None) -> Path:
     return Path(common.ROOT)
 
 
+def _sanitized_thresholds(cfg: dict[str, Any]) -> dict[str, int]:
+    raw = cfg.get("thresholds")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        "crash_loop_restarts": _safe_int(raw.get("crash_loop_restarts"), 5),
+        "crash_loop_window_s": _safe_int(raw.get("crash_loop_window_s"), 600),
+        "telemetry_stale_s": _safe_int(raw.get("telemetry_stale_s"), 120),
+        "renew_days": _safe_int(raw.get("renew_days"), 30),
+    }
+
+
+def _extract_persisted_components(
+    names: list[str],
+    persisted: Any,
+    ports: dict[str, int | None] | None = None,
+) -> tuple[dict[str, dict[str, Any]], bool]:
+    if not isinstance(persisted, dict):
+        persisted_dict: dict[str, Any] = {}
+        corrupt = True
+    else:
+        persisted_dict = persisted
+        corrupt = False
+
+    comps: dict[str, dict[str, Any]] = {}
+    for name in names:
+        entry = persisted_dict.get(name)
+        if entry is None:
+            entry_dict: dict[str, Any] = {}
+        elif not isinstance(entry, dict):
+            entry_dict = {}
+            corrupt = True
+        else:
+            entry_dict = entry
+            if "failures" in entry_dict and (
+                isinstance(entry_dict["failures"], bool)
+                or _safe_int(entry_dict["failures"], -1) < 0
+            ):
+                corrupt = True
+
+        status_raw = entry_dict.get("status", "UNKNOWN")
+        if isinstance(status_raw, str) and status_raw.strip():
+            comp_status = status_raw.strip().upper()
+        else:
+            comp_status = "UNKNOWN"
+            if "status" in entry_dict:
+                corrupt = True
+
+        restarts_raw = entry_dict.get("restarts", [])
+        restarts_count = (
+            len(restarts_raw) if isinstance(restarts_raw, list) else 0
+        )
+        if "restarts" in entry_dict and not isinstance(restarts_raw, list):
+            corrupt = True
+
+        details: dict[str, Any] = {
+            "status": comp_status,
+            "failures": _safe_int(entry_dict.get("failures", 0), 0),
+            "delay_s": _safe_delay(entry_dict.get("delay_s", 0), 0),
+            "restarts_in_window": restarts_count,
+            "last_probe": entry_dict.get("last_probe"),
+            "last_action": entry_dict.get("last_action"),
+            "reason": entry_dict.get("reason"),
+        }
+        if ports is not None:
+            details["port"] = ports.get(name)
+        if entry is not None and not isinstance(entry, dict):
+            details["status"] = "UNKNOWN"
+        comps[name] = details
+    return comps, corrupt
+
+
 def _collect_supervisor(
     cfg: dict[str, Any],
     state_root: Path,
@@ -140,38 +242,91 @@ def _collect_supervisor(
             "invalid components configuration",
         )
 
-    if all(isinstance(item, str) for item in raw_components):
+    is_all_str = all(isinstance(item, str) for item in raw_components)
+    is_all_dict = all(isinstance(item, dict) for item in raw_components)
+
+    if not (is_all_str or is_all_dict):
+        names: list[str] = []
+        for item in raw_components:
+            if isinstance(item, str) and item.strip():
+                names.append(item)
+            elif isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip():
+                names.append(item["name"])
+        comps = {name: {"status": "UNKNOWN"} for name in names}
+        return (
+            {
+                "status": "UNKNOWN",
+                "state": file_state,
+                "state_file": str(sf),
+                "components": comps,
+            },
+            comps,
+            "mixed or invalid components configuration",
+        )
+
+    cfg_err = ""
+    if is_all_str:
+        names = [item for item in raw_components]
         persisted = raw_data.get("components", {}) if file_state == "ok" else {}
-        if not isinstance(persisted, dict):
-            persisted = {}
+        comps, entry_corrupt = _extract_persisted_components(names, persisted)
+        if file_state == "ok" and entry_corrupt:
             file_state = "corrupt"
-        comps: dict[str, dict[str, Any]] = {}
-        for name in raw_components:
-            entry = persisted.get(name, {})
-            if not isinstance(entry, dict):
-                entry = {}
-            comps[name] = {
-                "status": entry.get("status", "UNKNOWN"),
-                "failures": int(entry.get("failures", 0)) if isinstance(entry.get("failures"), int) else 0,
-                "delay_s": entry.get("delay_s", 0),
-                "restarts_in_window": len(entry.get("restarts", []))
-                if isinstance(entry.get("restarts"), list)
-                else 0,
-                "last_probe": entry.get("last_probe"),
-                "last_action": entry.get("last_action"),
-                "reason": entry.get("reason"),
-            }
     else:
-        dict_entries = [item for item in raw_components if isinstance(item, dict)]
-        sup = Supervisor({**cfg, "components": dict_entries}, state_file=sf)
-        snap = sup.status()
-        comps = dict(snap.get("components", {}))
-        persisted = raw_data.get("components", {}) if file_state == "ok" else {}
-        if isinstance(persisted, dict):
-            for name, details in comps.items():
-                entry = persisted.get(name, {})
-                if isinstance(entry, dict) and entry.get("reason"):
-                    details["reason"] = entry.get("reason")
+        dict_entries = list(raw_components)
+        names = []
+        ports: dict[str, int | None] = {}
+        malformed_cfg = False
+        for item in dict_entries:
+            name_val = item.get("name")
+            probe_val = item.get("probe")
+            port_val = item.get("port")
+            if (
+                not isinstance(name_val, str)
+                or not name_val.strip()
+                or not isinstance(probe_val, str)
+                or not probe_val.strip()
+            ):
+                malformed_cfg = True
+            if port_val is not None and (isinstance(port_val, bool) or _safe_int(port_val, -1) < 0):
+                malformed_cfg = True
+            if isinstance(name_val, str) and name_val.strip():
+                names.append(name_val)
+                ports[name_val] = (
+                    _safe_int(port_val, 0) if (port_val is not None and not isinstance(port_val, bool)) else None
+                )
+
+        if malformed_cfg:
+            cfg_err = "malformed component definition in config"
+            persisted = raw_data.get("components", {}) if file_state == "ok" else {}
+            comps, entry_corrupt = _extract_persisted_components(names, persisted, ports=ports)
+            if file_state == "ok" and entry_corrupt:
+                file_state = "corrupt"
+        else:
+            safe_cfg = {**cfg, "components": dict_entries, "thresholds": _sanitized_thresholds(cfg)}
+            try:
+                sup = Supervisor(safe_cfg, state_file=sf)
+                snap = sup.status()
+                comps = dict(snap.get("components", {}))
+                persisted = raw_data.get("components", {}) if file_state == "ok" else {}
+                if isinstance(persisted, dict):
+                    for name, details in comps.items():
+                        entry = persisted.get(name)
+                        if isinstance(entry, dict):
+                            if entry.get("reason"):
+                                details["reason"] = entry.get("reason")
+                            if "failures" in entry and isinstance(entry["failures"], bool):
+                                details["failures"] = 0
+                                file_state = "corrupt"
+                        elif entry is not None:
+                            details["status"] = "UNKNOWN"
+                            file_state = "corrupt"
+                elif file_state == "ok":
+                    file_state = "corrupt"
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                persisted = raw_data.get("components", {}) if file_state == "ok" else {}
+                comps, _ = _extract_persisted_components(names, persisted, ports=ports)
+                if file_state == "ok":
+                    file_state = "corrupt"
 
     if file_state != "ok":
         for details in comps.values():
@@ -180,7 +335,7 @@ def _collect_supervisor(
     elif not comps:
         sup_status = "UNKNOWN"
     else:
-        sup_status = _worst_status(*(str(d.get("status", "UNKNOWN")) for d in comps.values()))
+        sup_status = _worst_status(*(d.get("status", "UNKNOWN") for d in comps.values()))
 
     return (
         {
@@ -191,7 +346,7 @@ def _collect_supervisor(
             "components": comps,
         },
         comps,
-        "",
+        cfg_err,
     )
 
 
@@ -206,11 +361,11 @@ def _collect_tunnel(state_root: Path) -> dict[str, Any]:
             "tunnels": {},
         }
 
-    tunnels_raw = raw_data.get("tunnels", {})
+    tunnels_raw = raw_data.get("tunnels")
     if not isinstance(tunnels_raw, dict) or not tunnels_raw:
         return {
             "status": "UNKNOWN",
-            "state": "corrupt" if not isinstance(tunnels_raw, dict) else "missing",
+            "state": "corrupt",
             "state_file": str(sf),
             "tunnels": {},
         }
@@ -233,7 +388,7 @@ def _collect_tunnel(state_root: Path) -> dict[str, Any]:
         tunnels_out[name] = {
             "name": name,
             "label": label,
-            "failures": entry.get("failures", 0),
+            "failures": _safe_int(entry.get("failures", 0), 0),
             "last_success_utc": entry.get("last_success_utc"),
         }
         if label in ("UNHEALTHY_OR_DUPLICATE", "NOT_RUNNING"):
@@ -254,8 +409,8 @@ def _collect_tunnel(state_root: Path) -> dict[str, Any]:
 def _collect_cert(cfg: dict[str, Any], state_root: Path) -> dict[str, Any]:
     sf = _resolve_state_file(state_root, "cert-lifecycle-state.json")
     file_state, raw_data = _read_json_safe(sf)
-    thresholds = cfg.get("thresholds", {}) if isinstance(cfg.get("thresholds"), dict) else {}
-    renew_days = int(thresholds.get("renew_days", 30))
+    thresholds = cfg.get("thresholds")
+    renew_days = _safe_int(thresholds.get("renew_days"), 30) if isinstance(thresholds, dict) else 30
 
     issuing_pem = state_root / "pki" / "issuing" / "issuing.pem"
     server_pem = state_root / "pki" / "issued" / "server" / "server.pem"
@@ -273,45 +428,42 @@ def _collect_cert(cfg: dict[str, Any], state_root: Path) -> dict[str, Any]:
             except Exception:
                 cert_parse_error = True
 
+    action: str | None = None
+    result: str | None = None
     if file_state != "ok":
         status_label = "UNHEALTHY" if cert_parse_error else "UNKNOWN"
-        return {
-            "status": status_label,
-            "state": file_state,
-            "state_file": str(sf),
-            "issuing_days": issuing_days,
-            "server_days": server_days,
-        }
-
-    action = str(raw_data.get("action", "UNKNOWN"))
-    result = str(raw_data.get("result", "UNKNOWN"))
-    if cert_parse_error or action == "VERIFY_FAILED" or result in ("FAIL", "ALERT"):
-        status_label = "UNHEALTHY"
-    elif action in ("ALERT_7", "ALERT_14", "ROLLBACK"):
-        status_label = "WARN"
-    elif action in ("ACTIVATE", "RENEW", "OK") and result == "OK":
-        status_label = "HEALTHY"
     else:
-        status_label = "UNKNOWN"
+        action = str(raw_data.get("action", "UNKNOWN"))
+        result = str(raw_data.get("result", "UNKNOWN"))
+        if cert_parse_error or action == "VERIFY_FAILED" or result in ("FAIL", "ALERT"):
+            status_label = "UNHEALTHY"
+        elif action in ("ALERT_7", "ALERT_14", "ROLLBACK"):
+            status_label = "WARN"
+        elif action in ("ACTIVATE", "RENEW", "OK") and result == "OK":
+            status_label = "HEALTHY"
+        else:
+            status_label = "UNKNOWN"
 
     for days in (issuing_days, server_days):
         if days is None:
             continue
         if days <= 0:
             status_label = "UNHEALTHY"
-        elif days <= renew_days and _severity(status_label) < 1:
+        elif days <= renew_days and _severity(status_label) < 2:
             status_label = "WARN"
 
-    return {
+    out: dict[str, Any] = {
         "status": status_label,
         "state": file_state,
         "state_file": str(sf),
-        "utc": raw_data.get("utc"),
-        "action": action,
-        "result": result,
         "issuing_days": issuing_days,
         "server_days": server_days,
     }
+    if file_state == "ok":
+        out["utc"] = raw_data.get("utc")
+        out["action"] = action
+        out["result"] = result
+    return out
 
 
 def _collect_drift(state_root: Path) -> dict[str, Any]:
@@ -433,8 +585,7 @@ def _exit_code_from_report(report: dict[str, Any]) -> int:
         return int(report["exit_code"])
     status_val = report.get("status")
     if isinstance(status_val, str):
-        sev = _severity(status_val)
-        return sev
+        return _severity(status_val)
     if "ok" in report:
         return 0 if report["ok"] else 2
     return 2
