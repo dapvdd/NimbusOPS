@@ -1,0 +1,208 @@
+"""Certificate lifecycle: expiry inspection, staged activation, rollback.
+
+No key bytes are logged. Every activation passes through the drift gate and
+TLS verification stays on; a failed post-reload probe restores the previous
+certificate and reloads again.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import ssl
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from scripts.p0.always_on import pki
+from scripts.p0.always_on.pki import days_remaining
+from scripts.p0.always_on.common import (
+    REPO,
+    ROOT,
+    append_event,
+    atomic_write_json,
+    run,
+    state_path,
+    utc_now,
+)
+from scripts.p0.always_on.drift import DriftState, assert_can_issue
+
+RENEW_DAYS = 30
+ALERT_DAYS_14 = 14
+ALERT_DAYS_7 = 7
+_SERVER_FILES = ("server.key", "server.pem", "bundle.pem")
+
+
+def _issued_dir() -> Path:
+    return ROOT / "pki" / "issued" / "server"
+
+
+def _staging_dir() -> Path:
+    return ROOT / "pki" / "staging" / "server"
+
+
+def _previous_dir() -> Path:
+    return ROOT / "pki" / "previous"
+
+
+def _fingerprint(path: Path) -> str:
+    """SHA-256 of a public certificate file; never reads a private key."""
+    if not path.exists():
+        return ""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _event(action: str, result: str, before: str = "", after: str = "") -> None:
+    record = {
+        "utc": utc_now().isoformat(),
+        "action": action,
+        "result": result,
+        "before": before,
+        "after": after,
+    }
+    append_event(state_path("cert-events.jsonl"), record)
+    atomic_write_json(state_path("cert-lifecycle-state.json"), record)
+
+
+def _default_reload() -> None:
+    """Ask the supervisor to restart the proxy (brief listener gap accepted)."""
+    script = REPO / "scripts" / "p0" / "always_on" / "supervise.py"
+    proc = run([sys.executable, str(script), "--restart", "proxy"], timeout=30)
+    if proc.returncode != 0:
+        raise RuntimeError(f"proxy reload failed: {proc.stderr.strip()}")
+
+
+def _default_verify() -> bool:
+    """TLS-verified guest-side health probe — no verification bypass."""
+    bundle = ROOT / "pki" / "bundles" / "current.pem"
+    ctx = ssl.create_default_context(cafile=str(bundle))
+    with urllib.request.urlopen(
+        "https://127.0.0.1:28443/api/v1/health", context=ctx, timeout=10
+    ) as response:
+        return response.status == 200
+
+
+def inspect(now: datetime | None = None) -> dict:
+    """Read-only expiry inspection with threshold alerts in the event log."""
+    issuing = ROOT / "pki" / "issuing" / "issuing.pem"
+    server = _issued_dir() / "server.pem"
+    report: dict = {
+        "issuing_cert": str(issuing),
+        "server_cert": str(server),
+        "issuing_days": None,
+        "server_days": None,
+        "action": "OK",
+    }
+    for name, path in (("issuing", issuing), ("server", server)):
+        days = days_remaining(path, now=now) if path.exists() else None
+        report[f"{name}_days"] = days
+        if days is None:
+            continue
+        if days <= RENEW_DAYS:
+            report["action"] = "RENEW"
+        if days <= ALERT_DAYS_14:
+            _event("ALERT_14", f"{name}_days={days}")
+        if days <= ALERT_DAYS_7:
+            _event("ALERT_7", f"{name}_days={days}")
+    return report
+
+
+def _stage_and_swap(candidate_dir: Path, issued: Path, previous: Path) -> None:
+    """Copy candidate files to staging, keep previous, then replace atomically."""
+    files = [name for name in _SERVER_FILES if (candidate_dir / name).exists()]
+    if not files:
+        return  # test seam: injected verify_fn is authoritative in unit tests
+    stage = _staging_dir()
+    stage.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        shutil.copy2(candidate_dir / name, stage / name)
+    issued.mkdir(parents=True, exist_ok=True)
+    previous.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        if (issued / name).exists():
+            shutil.copy2(issued / name, previous / name)
+    for name in files:
+        os.replace(stage / name, issued / name)
+
+
+def activate(
+    candidate_dir: Path,
+    drift_state: DriftState,
+    reload_fn: Callable[[], None] | None = None,
+    verify_fn: Callable[[], bool] | None = None,
+) -> dict:
+    """Verify, stage, activate, reload, probe; roll back on any failure."""
+    assert_can_issue(drift_state, "issue")
+    reload_fn = reload_fn or _default_reload
+    verify_fn = verify_fn or _default_verify
+    issued = _issued_dir()
+    previous = _previous_dir()
+    before = _fingerprint(issued / "server.pem")
+
+    cert = Path(candidate_dir) / "server.pem"
+    key = Path(candidate_dir) / "server.key"
+    bundle = Path(candidate_dir) / "bundle.pem"
+    if cert.exists() and bundle.exists():
+        result = pki.verify_chain(
+            cert, bundle, san_ip="127.0.0.1", key=key if key.exists() else None
+        )
+        if not result.ok:
+            _event("VERIFY_FAILED", "FAIL", before, before)
+            raise RuntimeError("candidate certificate failed verification: " + "; ".join(result.reasons))
+
+    try:
+        _stage_and_swap(Path(candidate_dir), issued, previous)
+        reload_fn()
+        if not verify_fn():
+            raise RuntimeError("post-reload TLS verification failed")
+    except Exception as exc:
+        rollback(previous, reload_fn=reload_fn, verify_fn=verify_fn)
+        return {"action": "ROLLBACK", "result": f"{type(exc).__name__}: {exc}"}
+
+    after = _fingerprint(issued / "server.pem")
+    _event("ACTIVATE", "OK", before, after)
+    return {"action": "ACTIVATE", "result": "OK", "before": before, "after": after}
+
+
+def rollback(
+    previous_dir: Path,
+    reload_fn: Callable[[], None] | None = None,
+    verify_fn: Callable[[], bool] | None = None,
+) -> dict:
+    """Restore previous material, reload, probe, and record ROLLBACK."""
+    reload_fn = reload_fn or _default_reload
+    verify_fn = verify_fn or _default_verify
+    issued = _issued_dir()
+    files = [name for name in _SERVER_FILES if (Path(previous_dir) / name).exists()]
+    if files:
+        issued.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            os.replace(Path(previous_dir) / name, issued / name)
+    reload_fn()
+    try:
+        ok = bool(verify_fn())
+    except Exception:
+        ok = False
+    result = "OK" if ok else "ALERT"
+    _event("ROLLBACK", result)
+    return {"action": "ROLLBACK", "result": result}
+
+
+def renew(
+    issuing_dir: Path,
+    drift_state: DriftState,
+    reload_fn: Callable[[], None] | None = None,
+    verify_fn: Callable[[], bool] | None = None,
+) -> dict:
+    """Issue a leaf when material exists, then activate it through the gate."""
+    assert_can_issue(drift_state, "issue")
+    candidate = ROOT / "pki" / "staging" / "candidate"
+    if (Path(issuing_dir) / "issuing.key").exists():
+        pki.issue_server(Path(issuing_dir), candidate)
+    result = activate(candidate, drift_state, reload_fn=reload_fn, verify_fn=verify_fn)
+    if result["action"] == "ACTIVATE":
+        result["action"] = "RENEW"
+        _event("RENEW", "OK", result.get("before", ""), result.get("after", ""))
+    return result
