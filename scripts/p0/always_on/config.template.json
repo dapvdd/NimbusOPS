@@ -1,0 +1,103 @@
+{
+  "state_root": "C:\\ProgramData\\NimbusOps\\always-on",
+  "live_db": "C:\\Users\\user\\AppData\\Local\\Temp\\opencode\\nimbusops-ubuntu-p0-0xk_lcve\\demo.sqlite3",
+  "isolated_db": "C:\\ProgramData\\NimbusOps\\always-on\\rehearsal\\runtime\\demo-copy.sqlite3",
+  "ssh_key": "C:\\Users\\user\\.ssh\\nimbusops-acceptance",
+  "known_hosts": "C:\\Users\\user\\.ssh\\known_hosts",
+  "ssh_exe": "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+  "guest_host": "192.168.56.107",
+  "guest_port": 22,
+  "guest_user": "ubuntuserver",
+  "pki_root": "%USERPROFILE%\\.nimbusops-pki-root",
+  "recovery_key_path": "%USERPROFILE%\\.nimbusops-pki-root\\recovery\\backup-recovery.key",
+  "thresholds": {
+    "renew_days": 30,
+    "alert_days_14": 14,
+    "alert_days_7": 7,
+    "drift_warn_s": 5,
+    "drift_block_s": 60,
+    "health_interval_s": 30,
+    "backoff_initial_s": 5,
+    "backoff_cap_s": 300,
+    "crash_loop_restarts": 5,
+    "crash_loop_window_s": 600,
+    "watchdog_tick_s": 60
+  },
+  "lifetimes_days": {
+    "root_ca": 3650,
+    "issuing_ca": 1095,
+    "server_leaf": 90
+  },
+  "backup": {
+    "retain_daily": 7,
+    "retain_weekly": 4
+  },
+  "ntp": {
+    "primary": "time.windows.com",
+    "fallback": "pool.ntp.org"
+  },
+  "live": {
+    "backend_port": 53075,
+    "frontend_port": 53076,
+    "app_port": 53077,
+    "proxy_port": 28443
+  },
+  "isolated": {
+    "backend_port": 54075,
+    "frontend_port": 54076,
+    "app_port": 54077,
+    "proxy_port": 29443,
+    "origin_port": 59080
+  },
+  "components": [
+    {
+      "name": "backend",
+      "probe": "http://127.0.0.1:53075/api/v1/health",
+      "start": ["python", "-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", "53075"],
+      "stop": ["taskkill", "/F", "/PID", "{pid}"],
+      "port": 53075
+    },
+    {
+      "name": "worker",
+      "probe": "http://127.0.0.1:53075/api/v1/health",
+      "start": ["python", "-m", "backend.app.provisioning.worker"],
+      "stop": ["taskkill", "/F", "/PID", "{pid}"],
+      "port": null
+    },
+    {
+      "name": "frontend",
+      "probe": "http://127.0.0.1:53076/",
+      "start": ["npx", "vite", "--host", "127.0.0.1", "--port", "53076", "--strictPort"],
+      "stop": ["taskkill", "/F", "/PID", "{pid}"],
+      "port": 53076
+    },
+    {
+      "name": "proxy",
+      "probe": "https://127.0.0.1:28443/api/v1/health",
+      "start": ["python", "C:\\tmp\\nimbusops-p0\\demo-tls-v2\\proxy-v2.py"],
+      "stop": ["taskkill", "/F", "/PID", "{pid}"],
+      "port": 28443
+    },
+    {
+      "name": "tunnel",
+      "probe": "https://127.0.0.1:28443/api/v1/health",
+      "start": ["powershell", "-NonInteractive", "-File", "scripts\\p0\\tunnels.ps1", "start"],
+      "stop": ["powershell", "-NonInteractive", "-File", "scripts\\p0\\tunnels.ps1", "stop"],
+      "port": 53077
+    },
+    {
+      "name": "agent",
+      "probe": "ssh://ubuntuserver@192.168.56.107:systemctl is-active nimbusops-agent-demo.service",
+      "start": null,
+      "stop": null,
+      "port": null
+    },
+    {
+      "name": "telemetry",
+      "probe": "http://127.0.0.1:53075/api/v1/health",
+      "start": null,
+      "stop": null,
+      "port": null
+    }
+  ]
+}
