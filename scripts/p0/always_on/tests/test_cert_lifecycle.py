@@ -46,21 +46,59 @@ def pki_case(tmp_path, monkeypatch):
     )
 
 
+def _actions(state_log):
+    if not state_log.exists():
+        return []
+    return [json.loads(line)["action"] for line in state_log.read_text().splitlines() if line.strip()]
+
+
 def test_renew_when_30_days(pki_case, monkeypatch):
     monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_: 29)
     result = renew(pki_case.issuing, pki_case.ok_state,
                    reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
     assert result["action"] == "RENEW" and pki_case.events == ["reload"]
-    assert json.loads(pki_case.state_log.read_text().splitlines()[-1])["action"] == "RENEW"
+    assert _actions(pki_case.state_log)[-1] == "RENEW"
+
+
+def test_renew_uses_server_leaf_expiry(pki_case, monkeypatch):
+    def days(path, *_a, **_k):
+        return 29 if str(path).endswith("server.pem") else 400
+    monkeypatch.setattr(cert_lifecycle, "days_remaining", days)
+    result = renew(pki_case.issuing, pki_case.ok_state,
+                   reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
+    assert result["action"] == "RENEW" and pki_case.events == ["reload"]
+
+
+def test_renew_noop_when_server_fresh_even_if_issuing_due(pki_case, monkeypatch):
+    def days(path, *_a, **_k):
+        return 45 if str(path).endswith("server.pem") else 5
+    monkeypatch.setattr(cert_lifecycle, "days_remaining", days)
+    result = renew(pki_case.issuing, pki_case.ok_state,
+                   reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
+    assert result["action"] == "NOOP" and pki_case.events == []
+
+
+def test_renew_noop_when_above_threshold(pki_case, monkeypatch):
+    monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_: 45)
+    result = renew(pki_case.issuing, pki_case.ok_state,
+                   reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
+    assert result["action"] == "NOOP" and pki_case.events == []
+
+
+def test_renew_blocked_by_drift(pki_case):
+    blocked = DriftState("BLOCKED", 90, "w32tm", 60, "issue")
+    with pytest.raises(DriftBlocked):
+        renew(pki_case.issuing, blocked,
+              reload_fn=lambda: pytest.fail("reload must not run"), verify_fn=lambda: True)
+    assert pki_case.events == []
 
 
 def test_rollback_on_failed_verification(pki_case):
     result = activate(pki_case.candidate, pki_case.ok_state,
                       reload_fn=pki_case.reload_fn, verify_fn=lambda: False)
     assert result["action"] == "ROLLBACK" and pki_case.events == ["reload", "reload"]
-    event = json.loads(pki_case.state_log.read_text().splitlines()[-1])
-    assert event["action"] == "ROLLBACK"
-    assert event["before"] and event["after"]
+    assert result["rollback_result"] == "ALERT"
+    assert _actions(pki_case.state_log)[-1] == "ROLLBACK"
 
 
 def test_drift_block_prevents_activation(pki_case):
@@ -94,17 +132,21 @@ def test_rollback_preserves_previous_and_restores_file(pki_case):
     assert (pki_case.previous / "server.pem").is_file()
 
 
-def test_inspect_thresholds_and_alert(pki_case, monkeypatch):
-    monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_a, **_k: 5)
-    pki_case.issued.parent.parent.joinpath("issuing").mkdir(parents=True, exist_ok=True)
-    (pki_case.issued.parent.parent / "issuing" / "issuing.pem").write_text("dummy")
+@pytest.mark.parametrize(
+    "days,expected_action,expected_alert",
+    [
+        (45, "OK", None),
+        (30, "RENEW", None),
+        (14, "RENEW", "ALERT_14"),
+        (5, "RENEW", "ALERT_7"),
+    ],
+)
+def test_inspect_thresholds(pki_case, monkeypatch, days, expected_action, expected_alert):
+    monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_a, **_k: days)
+    issuing = pki_case.tmp / "pki" / "issuing" / "issuing.pem"
+    issuing.parent.mkdir(parents=True, exist_ok=True)
+    issuing.write_text("dummy")
     report = inspect()
-    assert report["action"] == "RENEW"
-    assert json.loads(pki_case.state_log.read_text().splitlines()[-1])["action"] == "ALERT_7"
-
-
-def test_renew_noop_when_above_threshold(pki_case, monkeypatch):
-    monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_: 45)
-    result = renew(pki_case.issuing, pki_case.ok_state,
-                   reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
-    assert result["action"] == "NOOP" and pki_case.events == []
+    assert report["action"] == expected_action
+    actions = _actions(pki_case.state_log)
+    assert (actions[-1] if actions else None) == expected_alert

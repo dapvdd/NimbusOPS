@@ -244,9 +244,15 @@ def renew(
         )
 
     assert_can_issue(drift_state, "issue")
-    days = days_remaining(issuing_cert)
+    server_cert = _issued_dir() / "server.pem"
+    if server_cert.is_file():
+        days = days_remaining(server_cert)
+        subject = "server certificate"
+    else:
+        days = RENEW_DAYS  # initial enrollment: no active leaf to preserve
+        subject = "server certificate (absent)"
     if days > RENEW_DAYS:
-        return {"action": "NOOP", "result": f"issuing certificate has {days} days remaining"}
+        return {"action": "NOOP", "result": f"{subject} has {days} days remaining"}
 
     candidate = ROOT / "pki" / "staging" / "candidate"
     shutil.rmtree(candidate, ignore_errors=True)
