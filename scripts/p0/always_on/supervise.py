@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -99,10 +100,14 @@ def _extract_field_values(payload: Any, field: str) -> list[Any]:
     return values
 
 
-def _expected_process_tokens(comp: Component) -> tuple[set[str], set[str]]:
-    """Return (executable_stems, argv_tokens) expected to own comp.port."""
+_GENERIC_TOKENS = frozenset({"start", "stop", "run", "serve", "uvicorn"})
+_VALUE_FLAGS = frozenset({"--host", "--port", "-p", "-executionpolicy"})
+
+
+def _expected_process_tokens(comp: Component) -> tuple[set[str], list[tuple[str, str]]]:
+    """Return (executable_stems, identifying_argv_token_groups) expected to own comp.port."""
     if not comp.start:
-        return set(), set()
+        return set(), []
     exe_stem = Path(comp.start[0]).stem.lower()
     stems = {exe_stem}
     if exe_stem == "npx":
@@ -111,38 +116,35 @@ def _expected_process_tokens(comp: Component) -> tuple[set[str], set[str]]:
     if "tunnels.ps1" in joined:
         stems.add("ssh")
 
-    argv_tokens: set[str] = set()
+    argv_token_groups: list[tuple[str, str]] = []
     skip_next = False
     for arg in comp.start[1:]:
         if skip_next:
             skip_next = False
             continue
-        if arg in ("-m", "-c", "-File", "-ExecutionPolicy"):
-            continue
-        if arg in ("--host", "--port", "-p"):
+        low = arg.lower()
+        if low in _VALUE_FLAGS:
             skip_next = True
             continue
-        if arg.startswith("-"):
+        if arg.startswith("-") or low in _GENERIC_TOKENS:
             continue
-        low = arg.lower()
-        argv_tokens.add(low)
-        argv_tokens.add(Path(arg).name.lower())
-    return stems, argv_tokens
+        argv_token_groups.append((low, Path(arg).name.lower()))
+    return stems, argv_token_groups
 
 
 def _listener_matches(entry: dict[str, Any], comp: Component) -> bool:
-    stems, argv_tokens = _expected_process_tokens(comp)
+    stems, argv_token_groups = _expected_process_tokens(comp)
     name_stem = Path(str(entry.get("name") or "")).stem.lower()
     cmdline = str(entry.get("cmdline") or "").lower()
     if not name_stem and not cmdline:
         return False
-    if stems and not any(name_stem == s or name_stem.startswith(s) for s in stems):
+    if stems and name_stem not in stems:
         return False
     # For ssh tunnel processes launched via tunnels.ps1, verify ssh forward/port in cmdline.
     if name_stem == "ssh" and "tunnels.ps1" in " ".join(comp.start or ()).lower():
         return comp.port is None or str(comp.port) in cmdline
-    if argv_tokens:
-        return any(tok in cmdline for tok in argv_tokens)
+    if argv_token_groups:
+        return all(full in cmdline or base in cmdline for full, base in argv_token_groups)
     return True
 
 
@@ -247,7 +249,7 @@ class Supervisor:
             escaped = needle.replace("'", "''")
             ps = (
                 f"$n = '{escaped}'; "
-                "$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($n) } | Select-Object -First 1; "
+                "$p = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains($n) } | Select-Object -First 1; "
                 "if ($p) { $p.ProcessId; exit 0 } else { exit 1 }"
             )
             proc = self._exec(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps])
@@ -368,6 +370,8 @@ class Supervisor:
     def tick(self, now: datetime | None = None) -> list[dict[str, Any]]:
         """Run one supervision cycle across all configured components."""
         ts = now or utc_now()
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
         self._ensure_state_loaded()
         actions: list[dict[str, Any]] = []
         cutoff = ts - timedelta(seconds=self._crash_loop_window_s)
@@ -486,14 +490,19 @@ class Supervisor:
     def status(self) -> dict[str, Any]:
         """Return read-only status snapshot without invoking probes or mutating state/DB."""
         persisted = self._state if self._state else self._load_persisted_state()
+        cutoff = utc_now() - timedelta(seconds=self._crash_loop_window_s)
         comps: dict[str, dict[str, Any]] = {}
         for comp in self.components:
             entry = persisted.get(comp.name, {})
+            active_restarts = [
+                r for r in entry.get("restarts", ())
+                if (dt := _parse_iso(r)) is not None and dt >= cutoff
+            ]
             comps[comp.name] = {
                 "status": entry.get("status", "UNKNOWN"),
                 "failures": int(entry.get("failures", 0)),
                 "delay_s": entry.get("delay_s", 0),
-                "restarts_in_window": len(entry.get("restarts", ())),
+                "restarts_in_window": len(active_restarts),
                 "last_probe": entry.get("last_probe"),
                 "last_action": entry.get("last_action"),
                 "port": comp.port,
@@ -532,6 +541,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.restart:
         matches = [c for c in sup.components if c.name == args.restart]
         if not matches:
+            print(f"unknown component: {args.restart}", file=sys.stderr)
+            return 2
+        if not matches[0].start:
+            print(f"component {args.restart!r} is not restartable (start is None)", file=sys.stderr)
             return 2
         sup._stop_and_start(matches[0], sup._load_persisted_state().get(args.restart, {}).get("pid"))
         return 0

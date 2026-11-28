@@ -2,15 +2,11 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from subprocess import CompletedProcess
 from types import SimpleNamespace
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 import scripts.p0.always_on.supervise as supervise
 from scripts.p0.always_on.common import REPO, load_config
@@ -133,6 +129,7 @@ def test_process_probe_uses_get_ciminstance(supervisor_case):
     assert seen[0][0].lower() == "powershell"
     joined = " ".join(seen[0])
     assert "Get-CimInstance" in joined
+    assert "$_.ProcessId -ne $PID" in joined
     assert "backend.app.provisioning.worker" in joined
 
 
@@ -356,4 +353,94 @@ def test_probe_timeout_triggers_restart_not_crash(supervisor_case):
     actions = sup.tick(now=supervisor_case.t0)
     assert actions[0]["action"] == "RESTART"
     assert actions[0]["reason"] == "probe_exec_error"
+
+
+def test_strict_ownership_rejects_rogue_uvicorn_loose_start_and_stem_prefix(supervisor_case):
+    def make_runner(proc_name: str, cmdline: str):
+        def _runner(argv, *a, **k):
+            if argv[0] == "curl":
+                return CompletedProcess(argv, 0, '{"status":"ok"}', "")
+            return CompletedProcess(argv, 0, json.dumps([{"pid": 2222, "name": proc_name, "cmdline": cmdline}]), "")
+        return _runner
+
+    # Rogue uvicorn module on backend port 54075
+    sup_rogue = Supervisor(
+        supervisor_case.config,
+        runner=make_runner("python.exe", "python -m uvicorn rogue:app --port 54075"),
+    )
+    assert sup_rogue.tick(now=supervisor_case.t0)[0]["action"] == "ALERT"
+
+    # Executable stem prefix spoofing (python_other.exe instead of python.exe)
+    sup_prefix = Supervisor(
+        supervisor_case.config,
+        runner=make_runner("python_other.exe", "python_other -m uvicorn backend.app.main:app"),
+    )
+    assert sup_prefix.tick(now=supervisor_case.t0)[0]["action"] == "ALERT"
+
+    # Loose 'start' arg on powershell for tunnel without tunnels.ps1
+    tunnel_cfg = {
+        "components": [
+            {
+                "name": "tunnel",
+                "probe": "https://127.0.0.1:28443/api/v1/health",
+                "start": ("powershell", "-NonInteractive", "-File", r"scripts\p0\tunnels.ps1", "start"),
+                "stop": ("powershell", "-NonInteractive", "-File", r"scripts\p0\tunnels.ps1", "stop"),
+                "port": 53077,
+            }
+        ]
+    }
+    sup_tunnel_loose = Supervisor(
+        tunnel_cfg,
+        runner=make_runner("powershell.exe", "powershell -Command start"),
+    )
+    assert sup_tunnel_loose.tick(now=supervisor_case.t0)[0]["action"] == "ALERT"
+
+
+def test_read_api_accepts_naive_now(supervisor_case):
+    naive_now = datetime(2026, 11, 28, 12, 0, 0)
+    fresh_ts = "2026-11-28T11:59:45Z"
+    cfg = {
+        "components": [
+            {
+                "name": "telemetry",
+                "probe": "read-api:http://127.0.0.1:54075/api/v1/hosts#last_telemetry_at",
+                "start": None,
+                "stop": None,
+                "port": None,
+            }
+        ]
+    }
+    runner = lambda argv, *a, **k: CompletedProcess(
+        argv, 0, json.dumps([{"id": "demo", "last_telemetry_at": fresh_ts}]), ""
+    )
+    actions = Supervisor(cfg, runner=runner).tick(now=naive_now)
+    assert actions[0]["action"] == "OK"
+
+
+def test_status_prunes_expired_restarts_after_600s(supervisor_case, monkeypatch):
+    sup = Supervisor(supervisor_case.config, runner=supervisor_case.fake_runner)
+    for i in range(5):
+        sup.tick(now=supervisor_case.t0 + timedelta(seconds=i))
+    monkeypatch.setattr(supervise, "utc_now", lambda: supervisor_case.t0 + timedelta(seconds=605))
+    report = sup.status()
+    assert report["components"]["backend"]["restarts_in_window"] == 0
+
+
+def test_cli_restart_non_restartable_returns_nonzero(tmp_path, capsys):
+    cfg_path = tmp_path / "cfg.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "components": [
+                    {"name": "agent", "probe": "ssh-ro:true", "start": None, "stop": None, "port": None}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    rc = supervise.main(["--config", str(cfg_path), "--restart", "agent"])
+    err = capsys.readouterr().err
+    assert rc != 0
+    assert "not restartable" in err
+
 
