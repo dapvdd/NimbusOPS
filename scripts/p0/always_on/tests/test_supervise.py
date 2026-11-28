@@ -444,3 +444,24 @@ def test_cli_restart_non_restartable_returns_nonzero(tmp_path, capsys):
     assert "not restartable" in err
 
 
+def test_cli_loop_runs_forever_with_config_interval(tmp_path, monkeypatch):
+    cfg_path = tmp_path / "cfg.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "components": [],
+                "thresholds": {"health_interval_s": 7},
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = []
+    monkeypatch.setattr(
+        supervise.Supervisor,
+        "run_forever",
+        lambda self, interval_s=30: calls.append(interval_s),
+    )
+    assert supervise.main(["--config", str(cfg_path), "--loop"]) == 0
+    assert calls == [7]
+
+

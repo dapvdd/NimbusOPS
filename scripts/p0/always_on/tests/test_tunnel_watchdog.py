@@ -17,6 +17,7 @@ from scripts.p0.always_on.tunnel_watchdog import (
     _heartbeat_ssh_argv,
     _probe_heartbeat,
     backoff_delay,
+    main,
     probe_status,
     reconcile,
 )
@@ -333,4 +334,34 @@ def test_reconcile_recovers_from_non_dict_json_and_malformed_fields(watchdog_cas
     persisted = json.loads(watchdog_case.state.read_text(encoding="utf-8"))
     assert persisted["tunnels"]["local-53077"]["failures"] == 0
     assert persisted["tunnels"]["local-53077"]["next_delay_s"] == 0.0
+
+
+def test_cli_tick_runs_probe_and_reconcile(tmp_path, monkeypatch):
+    state = tmp_path / "tunnel-state.json"
+    script = tmp_path / "tunnels.ps1"
+    calls = []
+
+    def fake_probe(script_arg, **kwargs):
+        calls.append(("probe", Path(script_arg)))
+        return {"reverse-28443": "HEALTHY", "local-53077": "HEALTHY"}
+
+    def fake_reconcile(state_arg, status, **kwargs):
+        calls.append(("reconcile", Path(state_arg), status))
+        return [{"action": "OK"}]
+
+    monkeypatch.setattr(tunnel_watchdog, "probe_status", fake_probe)
+    monkeypatch.setattr(tunnel_watchdog, "reconcile", fake_reconcile)
+    assert main(["--tick", "--state", str(state), "--script", str(script)]) == 0
+    assert calls[0] == ("probe", script)
+    assert calls[1][:2] == ("reconcile", state)
+    assert calls[1][2] == {"reverse-28443": "HEALTHY", "local-53077": "HEALTHY"}
+
+
+def test_cli_without_tick_is_nonzero_and_noop(monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail("no-flag CLI must not probe or reconcile")
+
+    monkeypatch.setattr(tunnel_watchdog, "probe_status", fail)
+    monkeypatch.setattr(tunnel_watchdog, "reconcile", fail)
+    assert main([]) == 2
 

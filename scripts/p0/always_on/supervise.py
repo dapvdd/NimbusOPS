@@ -529,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to supervisor JSON config.",
     )
     parser.add_argument("--once", action="store_true", help="Run a single tick and exit.")
+    parser.add_argument("--loop", action="store_true", help="Run continuously (explicit scheduler entrypoint).")
     parser.add_argument("--status", action="store_true", help="Print read-only status JSON and exit.")
     parser.add_argument("--restart", type=str, default=None, help="Restart a single named component and exit.")
     args = parser.parse_args(argv)

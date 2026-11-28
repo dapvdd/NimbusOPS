@@ -6,10 +6,12 @@ Produces: TunnelState, probe_status, backoff_delay, reconcile.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,6 +23,7 @@ from scripts.p0.always_on.common import (
     REPO,
     atomic_write_json,
     run,
+    state_path,
     utc_now,
 )
 
@@ -463,3 +466,24 @@ def reconcile(
     }
     atomic_write_json(sf, payload)
     return actions
+
+
+def main(argv: list[str] | None = None) -> int:
+    """One-shot scheduler entrypoint: probe status, reconcile once, print actions."""
+    parser = argparse.ArgumentParser(description="Always-on tunnel watchdog (one-shot).")
+    parser.add_argument("--tick", action="store_true", help="Run one probe/reconcile cycle.")
+    parser.add_argument("--state", type=Path, default=None, help="Override tunnel state file.")
+    parser.add_argument("--script", type=Path, default=_DEFAULT_TUNNELS_SCRIPT, help="tunnels.ps1 path.")
+    args = parser.parse_args(argv)
+    if not args.tick:
+        parser.print_usage(sys.stderr)
+        return 2
+    sf = args.state if args.state is not None else state_path("tunnel-state.json")
+    status = probe_status(args.script)
+    actions = reconcile(sf, status)
+    print(json.dumps(actions, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
