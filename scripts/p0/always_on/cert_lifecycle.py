@@ -1,8 +1,8 @@
 """Certificate lifecycle: expiry inspection, staged activation, rollback.
 
-No key bytes are logged. Every activation passes through the drift gate and
-TLS verification stays on; a failed post-reload probe restores the previous
-certificate and reloads again.
+No key bytes are logged. Every activation passes through the drift gate, real
+chain verification stays on, and a failed post-reload probe restores the
+previous certificate and reloads again.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def _default_reload() -> None:
 
 
 def _default_verify() -> bool:
-    """TLS-verified guest-side health probe — no verification bypass."""
+    """TLS-verified guest-side health probe; no verification bypass."""
     bundle = ROOT / "pki" / "bundles" / "current.pem"
     ctx = ssl.create_default_context(cafile=str(bundle))
     with urllib.request.urlopen(
@@ -102,19 +102,18 @@ def inspect(now: datetime | None = None) -> dict:
             continue
         if days <= RENEW_DAYS:
             report["action"] = "RENEW"
-        if days <= ALERT_DAYS_14:
-            _event("ALERT_14", f"{name}_days={days}")
         if days <= ALERT_DAYS_7:
             _event("ALERT_7", f"{name}_days={days}")
+        elif days <= ALERT_DAYS_14:
+            _event("ALERT_14", f"{name}_days={days}")
     return report
 
 
 def _stage_and_swap(candidate_dir: Path, issued: Path, previous: Path) -> None:
     """Copy candidate files to staging, keep previous, then replace atomically."""
     files = [name for name in _SERVER_FILES if (candidate_dir / name).exists()]
-    if not files:
-        return  # test seam: injected verify_fn is authoritative in unit tests
     stage = _staging_dir()
+    shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True, exist_ok=True)
     for name in files:
         shutil.copy2(candidate_dir / name, stage / name)
@@ -127,45 +126,6 @@ def _stage_and_swap(candidate_dir: Path, issued: Path, previous: Path) -> None:
         os.replace(stage / name, issued / name)
 
 
-def activate(
-    candidate_dir: Path,
-    drift_state: DriftState,
-    reload_fn: Callable[[], None] | None = None,
-    verify_fn: Callable[[], bool] | None = None,
-) -> dict:
-    """Verify, stage, activate, reload, probe; roll back on any failure."""
-    assert_can_issue(drift_state, "issue")
-    reload_fn = reload_fn or _default_reload
-    verify_fn = verify_fn or _default_verify
-    issued = _issued_dir()
-    previous = _previous_dir()
-    before = _fingerprint(issued / "server.pem")
-
-    cert = Path(candidate_dir) / "server.pem"
-    key = Path(candidate_dir) / "server.key"
-    bundle = Path(candidate_dir) / "bundle.pem"
-    if cert.exists() and bundle.exists():
-        result = pki.verify_chain(
-            cert, bundle, san_ip="127.0.0.1", key=key if key.exists() else None
-        )
-        if not result.ok:
-            _event("VERIFY_FAILED", "FAIL", before, before)
-            raise RuntimeError("candidate certificate failed verification: " + "; ".join(result.reasons))
-
-    try:
-        _stage_and_swap(Path(candidate_dir), issued, previous)
-        reload_fn()
-        if not verify_fn():
-            raise RuntimeError("post-reload TLS verification failed")
-    except Exception as exc:
-        rollback(previous, reload_fn=reload_fn, verify_fn=verify_fn)
-        return {"action": "ROLLBACK", "result": f"{type(exc).__name__}: {exc}"}
-
-    after = _fingerprint(issued / "server.pem")
-    _event("ACTIVATE", "OK", before, after)
-    return {"action": "ACTIVATE", "result": "OK", "before": before, "after": after}
-
-
 def rollback(
     previous_dir: Path,
     reload_fn: Callable[[], None] | None = None,
@@ -175,19 +135,98 @@ def rollback(
     reload_fn = reload_fn or _default_reload
     verify_fn = verify_fn or _default_verify
     issued = _issued_dir()
+    before = _fingerprint(issued / "server.pem")
+
     files = [name for name in _SERVER_FILES if (Path(previous_dir) / name).exists()]
+    stage = _staging_dir() / "rollback"
+    shutil.rmtree(stage, ignore_errors=True)
     if files:
+        stage.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            shutil.copy2(Path(previous_dir) / name, stage / name)
         issued.mkdir(parents=True, exist_ok=True)
         for name in files:
-            os.replace(Path(previous_dir) / name, issued / name)
+            os.replace(stage / name, issued / name)
+    else:
+        # No prior material: remove the failed candidate rather than leave it live.
+        for name in _SERVER_FILES:
+            path = issued / name
+            if path.exists():
+                path.unlink()
+
     reload_fn()
     try:
         ok = bool(verify_fn())
     except Exception:
         ok = False
     result = "OK" if ok else "ALERT"
-    _event("ROLLBACK", result)
-    return {"action": "ROLLBACK", "result": result}
+    after = _fingerprint(issued / "server.pem")
+    _event("ROLLBACK", result, before, after)
+    return {"action": "ROLLBACK", "result": result, "before": before, "after": after}
+
+
+def _activate_impl(
+    candidate_dir: Path,
+    drift_state: DriftState,
+    reload_fn: Callable[[], None] | None,
+    verify_fn: Callable[[], bool] | None,
+    action: str,
+    gate_checked: bool = False,
+) -> dict:
+    """Shared activation path; emits exactly one action event."""
+    if not gate_checked:
+        assert_can_issue(drift_state, "issue")
+    reload_fn = reload_fn or _default_reload
+    verify_fn = verify_fn or _default_verify
+    candidate = Path(candidate_dir)
+    issued = _issued_dir()
+    previous = _previous_dir()
+    before = _fingerprint(issued / "server.pem")
+
+    cert = candidate / "server.pem"
+    key = candidate / "server.key"
+    bundle = candidate / "bundle.pem"
+    missing = [p.name for p in (cert, key, bundle) if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"incomplete candidate certificate material: {', '.join(missing)} in {candidate}"
+        )
+
+    verification = pki.verify_chain(
+        cert, bundle, san_ip="127.0.0.1", key=key
+    )
+    if not verification.ok:
+        _event("VERIFY_FAILED", "FAIL", before, before)
+        raise RuntimeError(
+            "candidate certificate failed verification: " + "; ".join(verification.reasons)
+        )
+
+    try:
+        _stage_and_swap(candidate, issued, previous)
+        reload_fn()
+        if not verify_fn():
+            raise RuntimeError("post-reload TLS verification failed")
+    except Exception as exc:
+        rb = rollback(previous, reload_fn=reload_fn, verify_fn=verify_fn)
+        return {
+            "action": "ROLLBACK",
+            "result": f"{type(exc).__name__}: {exc}",
+            "rollback_result": rb["result"],
+        }
+
+    after = _fingerprint(issued / "server.pem")
+    _event(action, "OK", before, after)
+    return {"action": action, "result": "OK", "before": before, "after": after}
+
+
+def activate(
+    candidate_dir: Path,
+    drift_state: DriftState,
+    reload_fn: Callable[[], None] | None = None,
+    verify_fn: Callable[[], bool] | None = None,
+) -> dict:
+    """Verify, stage, activate, reload, probe; roll back on any failure."""
+    return _activate_impl(candidate_dir, drift_state, reload_fn, verify_fn, "ACTIVATE")
 
 
 def renew(
@@ -196,13 +235,29 @@ def renew(
     reload_fn: Callable[[], None] | None = None,
     verify_fn: Callable[[], bool] | None = None,
 ) -> dict:
-    """Issue a leaf when material exists, then activate it through the gate."""
+    """Issue a leaf when due, then activate it through the gate."""
+    issuing = Path(issuing_dir)
+    issuing_cert = issuing / "issuing.pem"
+    if not (issuing / "issuing.key").is_file() or not issuing_cert.is_file():
+        raise FileNotFoundError(
+            f"issuing CA material incomplete in {issuing}"
+        )
+
     assert_can_issue(drift_state, "issue")
+    days = days_remaining(issuing_cert)
+    if days > RENEW_DAYS:
+        return {"action": "NOOP", "result": f"issuing certificate has {days} days remaining"}
+
     candidate = ROOT / "pki" / "staging" / "candidate"
-    if (Path(issuing_dir) / "issuing.key").exists():
-        pki.issue_server(Path(issuing_dir), candidate)
-    result = activate(candidate, drift_state, reload_fn=reload_fn, verify_fn=verify_fn)
-    if result["action"] == "ACTIVATE":
-        result["action"] = "RENEW"
-        _event("RENEW", "OK", result.get("before", ""), result.get("after", ""))
-    return result
+    shutil.rmtree(candidate, ignore_errors=True)
+    candidate.mkdir(parents=True, exist_ok=True)
+    pki.issue_server(issuing, candidate)
+
+    active_bundle = ROOT / "pki" / "bundles" / "current.pem"
+    if not active_bundle.is_file():
+        raise FileNotFoundError(f"active CA bundle missing: {active_bundle}")
+    shutil.copy2(active_bundle, candidate / "bundle.pem")
+
+    return _activate_impl(
+        candidate, drift_state, reload_fn, verify_fn, "RENEW", gate_checked=True
+    )
