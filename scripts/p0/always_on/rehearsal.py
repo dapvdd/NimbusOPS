@@ -11,10 +11,16 @@ import json
 import shutil
 import socket
 import sqlite3
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.p0.always_on.common import ROOT, atomic_write_json
+# ponytail: direct ``python rehearsal.py`` invocation needs the repo root on sys.path; pytest supplies it elsewhere.
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from scripts.p0.always_on.common import ROOT, atomic_write_json  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Isolated port assignments — must not overlap live ports 53075/53076/53077/28443

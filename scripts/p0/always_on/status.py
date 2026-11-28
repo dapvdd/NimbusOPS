@@ -10,10 +10,16 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
-import scripts.p0.always_on.common as common
+# ponytail: direct ``python status.py`` invocation needs the repo root on sys.path; pytest supplies it elsewhere.
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+import scripts.p0.always_on.common as common  # noqa: E402
 import scripts.p0.always_on.pki as pki
 import scripts.p0.always_on.supervise as supervise
 from scripts.p0.always_on.common import REPO, utc_now

@@ -18,7 +18,12 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from typing import Any, Callable
 
-import scripts.p0.always_on.supervise as supervise
+# ponytail: direct ``python tunnel_watchdog.py`` invocation needs the repo root on sys.path; pytest supplies it elsewhere.
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+import scripts.p0.always_on.supervise as supervise  # noqa: E402
 from scripts.p0.always_on.common import (
     REPO,
     atomic_write_json,
