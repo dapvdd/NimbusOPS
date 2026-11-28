@@ -46,10 +46,14 @@ def pki_case(tmp_path, monkeypatch):
     )
 
 
-def _actions(state_log):
+def _events(state_log):
     if not state_log.exists():
         return []
-    return [json.loads(line)["action"] for line in state_log.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in state_log.read_text().splitlines() if line.strip()]
+
+
+def _actions(state_log):
+    return [event["action"] for event in _events(state_log)]
 
 
 def test_renew_when_30_days(pki_case, monkeypatch):
@@ -85,6 +89,14 @@ def test_renew_noop_when_above_threshold(pki_case, monkeypatch):
     assert result["action"] == "NOOP" and pki_case.events == []
 
 
+def test_renew_initial_enrollment_without_server_cert(pki_case, monkeypatch):
+    monkeypatch.setattr(cert_lifecycle, "days_remaining", lambda *_a, **_k: 400)
+    shutil.rmtree(pki_case.issued)
+    result = renew(pki_case.issuing, pki_case.ok_state,
+                   reload_fn=pki_case.reload_fn, verify_fn=lambda: True)
+    assert result["action"] == "RENEW" and pki_case.events == ["reload"]
+
+
 def test_renew_blocked_by_drift(pki_case):
     blocked = DriftState("BLOCKED", 90, "w32tm", 60, "issue")
     with pytest.raises(DriftBlocked):
@@ -98,7 +110,9 @@ def test_rollback_on_failed_verification(pki_case):
                       reload_fn=pki_case.reload_fn, verify_fn=lambda: False)
     assert result["action"] == "ROLLBACK" and pki_case.events == ["reload", "reload"]
     assert result["rollback_result"] == "ALERT"
-    assert _actions(pki_case.state_log)[-1] == "ROLLBACK"
+    event = _events(pki_case.state_log)[-1]
+    assert event["action"] == "ROLLBACK"
+    assert event["before"] and event["after"]
 
 
 def test_drift_block_prevents_activation(pki_case):
@@ -148,5 +162,5 @@ def test_inspect_thresholds(pki_case, monkeypatch, days, expected_action, expect
     issuing.write_text("dummy")
     report = inspect()
     assert report["action"] == expected_action
-    actions = _actions(pki_case.state_log)
-    assert (actions[-1] if actions else None) == expected_alert
+    # Both issuing and server certs are inspected; each may emit one alert.
+    assert _actions(pki_case.state_log) == ([expected_alert] * 2 if expected_alert else [])
