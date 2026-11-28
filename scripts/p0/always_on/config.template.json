@@ -59,7 +59,7 @@
     },
     {
       "name": "worker",
-      "probe": "http://127.0.0.1:53075/api/v1/health",
+      "probe": "process:backend.app.provisioning.worker",
       "start": ["python", "-m", "backend.app.provisioning.worker"],
       "stop": ["taskkill", "/F", "/PID", "{pid}"],
       "port": null
@@ -94,7 +94,7 @@
     },
     {
       "name": "telemetry",
-      "probe": "http://127.0.0.1:53075/api/v1/health",
+      "probe": "read-api:http://127.0.0.1:53075/api/v1/hosts#last_telemetry_at",
       "start": null,
       "stop": null,
       "port": null

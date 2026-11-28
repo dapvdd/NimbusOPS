@@ -38,3 +38,14 @@ def test_config_template_has_no_secret_keys():
     cfg = json.loads((REPO / "scripts/p0/always_on/config.template.json").read_text())
     flat = json.dumps(cfg).lower()
     assert all(word not in flat for word in ("token", "password", "pepper", "private_key"))
+
+
+def test_append_event_sequential_lines_and_lock_sidecar(tmp_path):
+    path = tmp_path / "events.jsonl"
+    append_event(path, {"seq": 1, "action": "FIRST"})
+    append_event(path, {"seq": 2, "action": "SECOND"})
+    lines = path.read_text().splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0])["seq"] == 1
+    assert json.loads(lines[1])["seq"] == 2
+    assert Path(str(path) + ".lock").exists()

@@ -67,6 +67,11 @@ def append_event(path: Path, event: dict[str, Any]) -> None:
     Newline characters in string values are escaped so each line is valid JSON.
     Uses ensure_ascii=True to prevent multi-byte characters from embedding
     literal newlines across encodings.
+
+    Locking uses a dedicated sidecar file (<path>.lock) so the byte-range lock
+    is always over a fixed sentinel byte at position 0, avoiding the TOCTOU
+    window of locking the growing event file itself. The sidecar lock is always
+    released in a try/finally before the sidecar is closed.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     # Strip literal newlines from every string value at the top level.
@@ -75,15 +80,26 @@ def append_event(path: Path, event: dict[str, Any]) -> None:
         for k, v in event.items()
     }
     line = json.dumps(cleaned, ensure_ascii=True) + "\n"
-    with open(path, "a", encoding="utf-8") as fh:
-        # Exclusive lock: msvcrt on Windows, fcntl on POSIX.
+    lock_path = Path(str(path) + ".lock")
+    with open(lock_path, "ab") as lf:
         if sys.platform == "win32":
             import msvcrt
-            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, len(line.encode()))
+            lf.seek(0)
+            msvcrt.locking(lf.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                with open(path, "a", encoding="utf-8") as fh:
+                    fh.write(line)
+            finally:
+                lf.seek(0)
+                msvcrt.locking(lf.fileno(), msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
-            fcntl.flock(fh, fcntl.LOCK_EX)
-        fh.write(line)
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                with open(path, "a", encoding="utf-8") as fh:
+                    fh.write(line)
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------------------
