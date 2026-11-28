@@ -65,7 +65,11 @@ class RehearsalEnv:
 def _copy_db(live_db: Path, dest: Path) -> None:
     """Copy live_db into dest using sqlite3.backup(), never by file copy."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(str(live_db))
+    # Use URI mode with mode=ro so SQLite never creates -wal/-shm sidecars on
+    # the live DB directory. Path.as_uri() percent-encodes backslashes and
+    # spaces correctly on Windows; a naive f-string would leave raw backslashes
+    # which are not valid in a URI and silently misparse on some SQLite builds.
+    src = sqlite3.connect(Path(live_db).resolve().as_uri() + "?mode=ro", uri=True)
     dst = sqlite3.connect(str(dest))
     try:
         src.backup(dst)

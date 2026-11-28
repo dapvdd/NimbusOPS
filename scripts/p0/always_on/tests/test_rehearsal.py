@@ -24,7 +24,9 @@ def test_create_env_copies_db_without_touching_live(tmp_path):
     live = make_live_db(tmp_path / "live.sqlite3")
     before = sha256_file(live)
     env = create_env(live, tmp_path / "iso")
-    assert sqlite3.connect(env.db_path).execute("select id from hosts").fetchone() == ("demo-host",)
+    with sqlite3.connect(env.db_path) as conn:
+        row = conn.execute("select id from hosts").fetchone()
+    assert row == ("demo-host",)
     assert sha256_file(live) == before
     assert env.ports == PORTS and env.target == "127.0.0.1"
 
