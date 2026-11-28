@@ -14,6 +14,7 @@ Design (§7.3 / §18):
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import hmac
@@ -61,27 +62,36 @@ def backup_recovery_key_path(root_dir: Path) -> Path:
 
 
 def _restrict_permissions(path: Path) -> None:
-    """Restrict *path* to operator-only access (0600 on POSIX, single-user ACL on Windows)."""
+    """Restrict *path* to operator-only access (0600 on POSIX, single-user ACL on Windows).
+
+    Fails closed by raising PermissionError on any missing identity or ACL/chmod failure.
+    """
     if sys.platform == "win32":
         user = os.environ.get("USERNAME")
         if not user:
-            return
+            raise PermissionError("USERNAME is unset; cannot enforce recovery key ACL")
         try:
-            subprocess.run(
+            proc = subprocess.run(
                 ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"],
                 capture_output=True,
+                text=True,
                 timeout=10,
                 check=False,
                 shell=False,
                 creationflags=_CREATE_NO_WINDOW,
             )
-        except (OSError, subprocess.SubprocessError):
-            pass
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise PermissionError(f"failed to enforce recovery key ACL on {path}: {exc}") from exc
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise PermissionError(
+                f"icacls failed (rc={proc.returncode}) on {path}: {detail}"
+            )
         return
     try:
         os.chmod(path, 0o600)
-    except OSError:
-        pass
+    except OSError as exc:
+        raise PermissionError(f"failed to enforce 0600 mode on {path}: {exc}") from exc
 
 
 def _load_or_create_recovery_key(root_dir: Path) -> bytes:
@@ -96,21 +106,23 @@ def _load_or_create_recovery_key(root_dir: Path) -> bytes:
     key_path.parent.mkdir(parents=True, exist_ok=True)
     key = os.urandom(32)
     fd, tmp_name = tempfile.mkstemp(dir=key_path.parent, suffix=".key.tmp")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
     try:
-        if sys.platform != "win32":
-            os.chmod(tmp_name, 0o600)
-        with os.fdopen(fd, "wb") as fh:
+        # Enforce owner-only ACL/mode before any secret bytes are written to disk.
+        _restrict_permissions(tmp_path)
+        with open(tmp_path, "wb") as fh:
             fh.write(key)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp_name, key_path)
+        os.replace(tmp_path, key_path)
+        _restrict_permissions(key_path)
     except Exception:
         try:
-            os.unlink(tmp_name)
+            tmp_path.unlink(missing_ok=True)
         except OSError:
             pass
         raise
-    _restrict_permissions(key_path)
     return key
 
 
@@ -169,26 +181,15 @@ def _dpapi_call(protect: bool, data: bytes, entropy: bytes) -> bytes:
     out_blob = _DataBlob()
 
     ent_ptr = ctypes.byref(ent_blob) if entropy else None
-    if protect:
-        ok = fn(
-            ctypes.byref(in_blob),
-            None,
-            ent_ptr,
-            None,
-            None,
-            CRYPTPROTECT_UI_FORBIDDEN,
-            ctypes.byref(out_blob),
-        )
-    else:
-        ok = fn(
-            ctypes.byref(in_blob),
-            None,
-            ent_ptr,
-            None,
-            None,
-            CRYPTPROTECT_UI_FORBIDDEN,
-            ctypes.byref(out_blob),
-        )
+    ok = fn(
+        ctypes.byref(in_blob),
+        None,
+        ent_ptr,
+        None,
+        None,
+        CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    )
 
     if not ok:
         raise ctypes.WinError()
@@ -221,8 +222,9 @@ def _quote_ident(name: str) -> str:
 
 def _inspect_sqlite(db_path: Path) -> tuple[str, dict[str, int]]:
     """Run PRAGMA integrity_check and return (integrity, table_counts) read-only."""
-    conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
-    try:
+    with contextlib.closing(
+        sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
+    ) as conn:
         integrity_rows = conn.execute("PRAGMA integrity_check").fetchall()
         integrity = integrity_rows[0][0] if len(integrity_rows) == 1 else str(integrity_rows)
         tables = [
@@ -238,8 +240,6 @@ def _inspect_sqlite(db_path: Path) -> tuple[str, dict[str, int]]:
                 conn.execute(f"SELECT COUNT(*) FROM {_quote_ident(table)}").fetchone()[0]
             )
         return integrity, counts
-    finally:
-        conn.close()
 
 
 def _snapshot_sqlite(db_path: Path, snap_path: Path) -> dict[str, int]:
@@ -248,13 +248,11 @@ def _snapshot_sqlite(db_path: Path, snap_path: Path) -> dict[str, int]:
     if not db_path.is_file():
         raise FileNotFoundError(f"Database file not found: {db_path}")
 
-    src = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
-    dst = sqlite3.connect(str(snap_path))
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
+    with contextlib.closing(
+        sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
+    ) as src:
+        with contextlib.closing(sqlite3.connect(str(snap_path))) as dst:
+            src.backup(dst)
 
     integrity, counts = _inspect_sqlite(snap_path)
     if integrity != "ok":
@@ -431,12 +429,15 @@ def restore_archive(
     if target_db.exists():
         raise FileExistsError(f"isolated restore target already exists: {target_db}")
 
-    _atomic_write_bytes(target_db, members[db_member])
-
-    if sha256_file(target_db) != manifest.get("db_sha256"):
+    db_bytes = members[db_member]
+    if hashlib.sha256(db_bytes).hexdigest() != manifest.get("db_sha256"):
         raise ValueError("restored database checksum mismatch")
 
-    integrity, restored_counts = _inspect_sqlite(target_db)
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        staged_db = Path(tmp_dir) / db_name
+        staged_db.write_bytes(db_bytes)
+        integrity, restored_counts = _inspect_sqlite(staged_db)
+
     if integrity != "ok":
         raise ValueError(f"restored database integrity check failed: {integrity}")
     if restored_counts != manifest.get("table_counts"):
@@ -444,6 +445,8 @@ def restore_archive(
             f"restored table count mismatch: expected {manifest.get('table_counts')}, "
             f"got {restored_counts}"
         )
+
+    _atomic_write_bytes(target_db, db_bytes)
 
     return {
         "integrity": integrity,
@@ -461,8 +464,8 @@ def prune(
     daily: int = 7,
     weekly: int = 4,
 ) -> list[Path]:
-    """Retain *daily* daily + *weekly* weekly module-owned archives in *dest*; return removed."""
-    _ = _utc(now)
+    """Retain *daily* daily + *weekly* weekly module-owned archives <= *now*; return removed."""
+    cutoff_now = _utc(now)
     dest = Path(dest)
     if not dest.is_dir():
         return []
@@ -480,10 +483,18 @@ def prune(
     parsed.sort(key=lambda item: (item[0], item[1].name), reverse=True)
 
     keep: set[Path] = set()
+    # Archives timestamped after *cutoff_now* do not consume retention slots.
+    eligible: list[tuple[datetime, Path]] = []
+    for ts, path in parsed:
+        if ts > cutoff_now:
+            keep.add(path)
+        else:
+            eligible.append((ts, path))
+
     kept_daily_dates: set[date] = set()
     older: list[tuple[datetime, Path]] = []
 
-    for ts, path in parsed:
+    for ts, path in eligible:
         day = ts.date()
         if day not in kept_daily_dates and len(kept_daily_dates) < daily:
             kept_daily_dates.add(day)

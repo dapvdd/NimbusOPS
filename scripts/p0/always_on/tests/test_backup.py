@@ -1,13 +1,21 @@
 """Tests for scripts/p0/always_on/backup.py — Task 8 (TDD)."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import inspect
+import io
+import json
 import sqlite3
+import struct
+import subprocess
+import tarfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from scripts.p0.always_on import backup
 from scripts.p0.always_on.backup import (
@@ -205,4 +213,131 @@ def test_prune_multi_month_keeps_7_daily_and_4_distinct_weeks(backup_case):
     remaining = list(multi_dir.glob("*.nimbusops.enc"))
     assert len(remaining) == 7 + 4
     assert len(removed) == 45 - (7 + 4)
+
+    retained_ts = sorted(
+        (
+            datetime.strptime(
+                backup._ARCHIVE_RE.match(p.name).group(1), "%Y%m%dT%H%M%SZ"
+            ).replace(tzinfo=timezone.utc)
+            for p in remaining
+        ),
+        reverse=True,
+    )
+    daily_dates = {ts.date() for ts in retained_ts[:7]}
+    assert len(daily_dates) == 7
+    older_kept = [ts for ts in retained_ts if ts.date() not in daily_dates]
+    assert len(older_kept) == 4
+    assert len({(ts.isocalendar().year, ts.isocalendar().week) for ts in older_kept}) == 4
+
+
+def test_recovery_key_acl_enforcement_fails_closed(tmp_path, monkeypatch):
+    # Windows icacls invocation & failure path
+    monkeypatch.setattr(backup.sys, "platform", "win32")
+    monkeypatch.setenv("USERNAME", "operator")
+    calls = []
+
+    def ok_run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(backup.subprocess, "run", ok_run)
+    root_ok = tmp_path / "acl-ok"
+    key = backup._load_or_create_recovery_key(root_ok)
+    assert len(key) == 32
+    assert len(calls) == 2
+    assert calls[0][0] == "icacls" and "/inheritance:r" in calls[0] and "operator:F" in calls[0]
+
+    # icacls nonzero returncode -> PermissionError and no key file created
+    monkeypatch.setattr(
+        backup.subprocess,
+        "run",
+        lambda argv, **kw: subprocess.CompletedProcess(argv, 5, "", "Access is denied"),
+    )
+    root_fail = tmp_path / "acl-fail"
+    with pytest.raises(PermissionError, match="icacls failed"):
+        backup._load_or_create_recovery_key(root_fail)
+    assert not backup_recovery_key_path(root_fail).exists()
+
+    # Unset USERNAME -> PermissionError
+    monkeypatch.delenv("USERNAME", raising=False)
+    root_nouser = tmp_path / "acl-nouser"
+    with pytest.raises(PermissionError, match="USERNAME"):
+        backup._load_or_create_recovery_key(root_nouser)
+    assert not backup_recovery_key_path(root_nouser).exists()
+
+    # POSIX chmod failure -> PermissionError
+    monkeypatch.setattr(backup.sys, "platform", "linux")
+
+    def fail_chmod(path, mode):
+        raise OSError("chmod denied")
+
+    monkeypatch.setattr(backup.os, "chmod", fail_chmod)
+    root_posix = tmp_path / "acl-posix"
+    with pytest.raises(PermissionError, match="0600"):
+        backup._load_or_create_recovery_key(root_posix)
+    assert not backup_recovery_key_path(root_posix).exists()
+
+
+def test_restore_validation_failure_leaves_dest_clean_for_retry(backup_case):
+    # Build a validly-encrypted archive whose manifest has a bad db_sha256.
+    ikm = backup_recovery_key_path(backup_case.root).read_bytes()
+    db_bytes = backup_case.db.read_bytes()
+    manifest = {
+        "version": 1,
+        "created_at": backup_case.now.isoformat(),
+        "db_name": backup_case.db.name,
+        "db_sha256": "0" * 64,
+        "table_counts": {"hosts": 1},
+    }
+    tar_buf = io.BytesIO()
+    with tarfile.open(fileobj=tar_buf, mode="w:gz") as tf:
+        for arcname, content in (
+            ("manifest.json", json.dumps(manifest).encode("utf-8")),
+            (f"db/{backup_case.db.name}", db_bytes),
+        ):
+            info = tarfile.TarInfo(name=arcname)
+            info.size = len(content)
+            tf.addfile(info, io.BytesIO(content))
+
+    salt = b"S" * 16
+    nonce = b"N" * 12
+    dpapi_entropy, auth_key = backup._derive_keys(ikm, salt)
+    data_key = AESGCM.generate_key(bit_length=256)
+    wrapped_key = backup.dpapi_wrap(data_key, dpapi_entropy)
+    aad_prefix = backup._MAGIC + salt + nonce + struct.pack(">I", len(wrapped_key)) + wrapped_key
+    tag = hmac.new(auth_key, aad_prefix, hashlib.sha256).digest()
+    ct = AESGCM(data_key).encrypt(nonce, tar_buf.getvalue(), aad_prefix + tag)
+
+    bad_archive = backup_case.backups / "nimbusops-20261128T000000Z-aaaaaaaaaaaaaaaa.nimbusops.enc"
+    bad_archive.write_bytes(aad_prefix + tag + ct)
+
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        restore_archive(bad_archive, backup_case.out, backup_case.root)
+    assert not (backup_case.out / backup_case.db.name).exists()
+
+    # Retry into the same dest with the valid archive must now succeed.
+    out = restore_archive(backup_case.archive, backup_case.out, backup_case.root)
+    assert out["integrity"] == "ok" and out["host_count"] == 1
+
+
+def test_prune_future_archive_does_not_consume_daily_slot(backup_case):
+    fut_dir = backup_case.backups.parent / "prune-future"
+    create_archive(
+        backup_case.db,
+        fut_dir,
+        backup_case.root,
+        now=backup_case.now + timedelta(days=5),
+    )
+    for day in range(8):
+        create_archive(
+            backup_case.db,
+            fut_dir,
+            backup_case.root,
+            now=backup_case.now - timedelta(days=day),
+        )
+    removed = prune(fut_dir, now=backup_case.now, daily=7, weekly=0)
+    # The 1 future archive is untouched and does not displace any of the 7 daily slots.
+    assert len(list(fut_dir.glob("*.nimbusops.enc"))) == 8
+    assert len(removed) == 1
+
 
