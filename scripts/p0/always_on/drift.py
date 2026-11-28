@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from subprocess import CompletedProcess
 from typing import Callable
 
@@ -47,7 +47,7 @@ class DriftBlocked(RuntimeError):
 # W32Time status query
 # ---------------------------------------------------------------------------
 
-def w32time_status(runner: Callable[..., CompletedProcess] = None) -> str:
+def w32time_status(runner: Callable[..., CompletedProcess] | None = None) -> str:
     """Query W32Time and return 'SYNCHRONIZED' or 'UNSYNCHRONIZED'.
 
     Parses 'w32tm /query /status'. Nonzero exit, 'Source: Local CMOS Clock',
@@ -105,7 +105,7 @@ def _parse_offset(text: str) -> float | None:
 # ---------------------------------------------------------------------------
 
 def check_drift(
-    runner: Callable[..., CompletedProcess] = None,
+    runner: Callable[..., CompletedProcess] | None = None,
     status: str | None = None,
     stripchart_text: str | None = None,
     guest_now: datetime | None = None,
@@ -173,7 +173,7 @@ def check_drift(
     # --- Step 3: Guest/controller disagreement ---
     if guest_now is not None:
         # Ensure both are timezone-aware for comparison.
-        g = guest_now if guest_now.tzinfo else guest_now.replace(tzinfo=__import__("datetime").timezone.utc)
+        g = guest_now if guest_now.tzinfo else guest_now.replace(tzinfo=timezone.utc)
         disagreement = abs((controller_now - g).total_seconds())
         if disagreement > _BLOCK_S:
             log.warning("Guest/controller disagreement %.1fs exceeds %.0fs", disagreement, _BLOCK_S)
