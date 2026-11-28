@@ -1,12 +1,13 @@
 """Tunnel watchdog with ownership-safe reconnect, backoff, and bounded SSH heartbeat.
 
-Consumes: scripts/p0/tunnels.ps1 ownership logic; run, state_path, utc_now,
+Consumes: scripts/p0/tunnels.ps1 ownership logic; REPO, run, utc_now,
 atomic_write_json from common; backoff_delay from supervise.
 Produces: TunnelState, probe_status, backoff_delay, reconcile.
 """
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ _DEFAULT_GUEST_PORT = 22
 _DEFAULT_GUEST_USER = "ubuntuserver"
 _HEARTBEAT_CONNECT_TIMEOUT_S = 8
 _HEARTBEAT_RUNNER_TIMEOUT_S = 15
+_START_RUNNER_TIMEOUT_S = 90
 
 
 @dataclass(frozen=True)
@@ -110,7 +112,12 @@ def _probe_heartbeat(
     *,
     timeout: int = _HEARTBEAT_RUNNER_TIMEOUT_S,
 ) -> bool:
-    """Run a bounded 15 s connectivity-only SSH heartbeat probe (R21). Fails closed."""
+    """Run a bounded 15 s connectivity-only SSH heartbeat probe (R21). Fails closed.
+
+    Caller contract: invoked by ``probe_status(..., check_heartbeat=True)`` or by
+    scheduled watchdog runners before/alongside ``tunnels.ps1 -Action status``
+    to verify guest SSH reachability without forwarding or executing remote commands.
+    """
     argv = _heartbeat_ssh_argv(target)
     try:
         proc = runner(argv, timeout=timeout)
@@ -122,12 +129,18 @@ def _probe_heartbeat(
 def probe_status(
     tunnels_script: Path,
     runner: Callable[..., CompletedProcess[str]] = run,
+    *,
+    check_heartbeat: bool = False,
 ) -> dict[str, str]:
     """Run ``tunnels.ps1 -Action status`` and parse exact tunnel state labels.
 
+    When ``check_heartbeat=True``, first runs the bounded R21 SSH heartbeat probe
+    via ``_probe_heartbeat(runner=runner)`` and fails closed if unreachable.
     Ignores ``local_listener=`` lines. Fails closed on nonzero exit or any
     ambiguous/missing status output without inventing ``HEALTHY``.
     """
+    if check_heartbeat and not _probe_heartbeat(runner=runner):
+        raise RuntimeError("SSH heartbeat probe failed")
     argv = [
         "powershell",
         "-NoProfile",
@@ -175,15 +188,11 @@ def _default_start(name: str) -> CompletedProcess[str]:
         "-Action",
         "start",
     ]
-    proc = run(argv)
+    proc = run(argv, timeout=_START_RUNNER_TIMEOUT_S)
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or f"rc={proc.returncode}").strip()
         raise RuntimeError(f"tunnels start failed for {name}: {detail}")
     return proc
-
-
-def _default_stop(name: str) -> None:
-    return None
 
 
 def _normalize_utc(dt: datetime | None) -> datetime:
@@ -205,6 +214,26 @@ def _parse_iso(value: Any) -> datetime | None:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return parsed if parsed >= 0 else default
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return default
+    return parsed if (math.isfinite(parsed) and parsed >= 0.0) else default
+
+
 def _load_tunnel_records(sf: Path) -> dict[str, dict[str, Any]]:
     if not sf.exists():
         return {}
@@ -212,18 +241,21 @@ def _load_tunnel_records(sf: Path) -> dict[str, dict[str, Any]]:
         raw = json.loads(sf.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
+    if not isinstance(raw, dict):
+        return {}
     tunnels = raw.get("tunnels", {})
     if not isinstance(tunnels, dict):
         return {}
     records: dict[str, dict[str, Any]] = {}
     for name, entry in tunnels.items():
         if isinstance(entry, dict):
+            label_raw = entry.get("label", "UNKNOWN")
             records[str(name)] = {
                 "name": str(name),
-                "label": str(entry.get("label", "UNKNOWN")),
-                "failures": int(entry.get("failures", 0)),
-                "consecutive_healthy": int(entry.get("consecutive_healthy", 0)),
-                "next_delay_s": float(entry.get("next_delay_s", 0.0)),
+                "label": label_raw if isinstance(label_raw, str) else "UNKNOWN",
+                "failures": _safe_int(entry.get("failures"), 0),
+                "consecutive_healthy": _safe_int(entry.get("consecutive_healthy"), 0),
+                "next_delay_s": _safe_float(entry.get("next_delay_s"), 0.0),
                 "last_success": _parse_iso(entry.get("last_success_utc")),
             }
     return records

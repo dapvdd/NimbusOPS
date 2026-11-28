@@ -1,4 +1,4 @@
-"""Tests for scripts/p0/always_on/tunnel_watchdog.py — Task 7 (TDD)."""
+"""Tests for scripts/p0/always_on/tunnel_watchdog.py -- Task 7 (TDD)."""
 from __future__ import annotations
 
 import json
@@ -217,10 +217,10 @@ def test_backoff_delegates_to_supervise_and_tunnel_state_frozen(monkeypatch):
 
 
 def test_default_start_uses_tunnels_ps1_never_direct_ssh(watchdog_case, monkeypatch):
-    seen: list[list[str]] = []
+    seen: list[tuple[list[str], int | None]] = []
 
     def stub_run(argv, timeout=30):
-        seen.append(list(argv))
+        seen.append((list(argv), timeout))
         return CompletedProcess(argv, 0, "local-53077=HEALTHY pid=321\n", "")
 
     monkeypatch.setattr(tunnel_watchdog, "run", stub_run)
@@ -232,7 +232,8 @@ def test_default_start_uses_tunnels_ps1_never_direct_ssh(watchdog_case, monkeypa
     )
     assert any(a["action"] == "START" for a in actions)
     assert len(seen) == 1
-    argv = seen[0]
+    argv, timeout = seen[0]
+    assert timeout is not None and timeout >= 90
     assert argv[0].lower() == "powershell"
     assert "-NonInteractive" in argv
     assert "-File" in argv and argv[argv.index("-File") + 1].endswith("tunnels.ps1")
@@ -269,4 +270,67 @@ def test_heartbeat_fails_closed_on_timeout_and_nonzero():
 
     assert _probe_heartbeat(runner=timeout_runner) is False
     assert _probe_heartbeat(runner=lambda *a, **k: CompletedProcess(a, 255, "", "closed")) is False
+
+
+def test_probe_status_check_heartbeat_contract(watchdog_case):
+    calls: list[list[str]] = []
+
+    def ok_runner(argv, timeout=30):
+        calls.append(list(argv))
+        if argv[0].endswith("ssh.exe"):
+            return CompletedProcess(argv, 0, "", "")
+        return CompletedProcess(argv, 0, "reverse-28443=HEALTHY\nlocal-53077=HEALTHY\n", "")
+
+    result = probe_status(watchdog_case.script, runner=ok_runner, check_heartbeat=True)
+    assert result == {"reverse-28443": "HEALTHY", "local-53077": "HEALTHY"}
+    assert len(calls) == 2
+    assert calls[0][0] == r"C:\Windows\System32\OpenSSH\ssh.exe"
+    assert "-N" in calls[0]
+
+    def failing_hb(argv, timeout=30):
+        if argv[0].endswith("ssh.exe"):
+            return CompletedProcess(argv, 255, "", "unreachable")
+        pytest.fail("tunnels.ps1 should not run when heartbeat fails")
+
+    with pytest.raises(RuntimeError, match="heartbeat"):
+        probe_status(watchdog_case.script, runner=failing_hb, check_heartbeat=True)
+
+
+@pytest.mark.parametrize(
+    "corrupt_json",
+    [
+        "[]",
+        "null",
+        '"just a string"',
+        json.dumps({"tunnels": ["not", "a", "dict"]}),
+        json.dumps(
+            {
+                "tunnels": {
+                    "local-53077": {
+                        "label": 123,
+                        "failures": "not-an-int",
+                        "consecutive_healthy": True,
+                        "next_delay_s": "NaN",
+                        "last_success_utc": 999,
+                    }
+                }
+            }
+        ),
+    ],
+)
+def test_reconcile_recovers_from_non_dict_json_and_malformed_fields(watchdog_case, corrupt_json):
+    watchdog_case.state.write_text(corrupt_json, encoding="utf-8")
+    actions = reconcile(
+        watchdog_case.state,
+        {"local-53077": "HEALTHY"},
+        now=watchdog_case.t0,
+        start_fn=watchdog_case.fail,
+        stop_fn=watchdog_case.fail,
+    )
+    assert len(actions) == 1
+    assert actions[0]["action"] == "OK"
+    assert actions[0]["failures"] == 0
+    persisted = json.loads(watchdog_case.state.read_text(encoding="utf-8"))
+    assert persisted["tunnels"]["local-53077"]["failures"] == 0
+    assert persisted["tunnels"]["local-53077"]["next_delay_s"] == 0.0
 
