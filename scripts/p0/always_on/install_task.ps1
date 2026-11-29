@@ -9,10 +9,12 @@ $Account = "$env:USERDOMAIN\$env:USERNAME"
 
 $Principal = New-ScheduledTaskPrincipal -UserId $Account -LogonType S4U -RunLevel Highest
 $Settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+# ponytail: --loop must outlive the 5-minute tick limit; zero means no execution time limit.
+$SupervisorSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
 
 $SupervisorAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --loop' -f $SupervisorScript)
 $SupervisorTrigger = New-ScheduledTaskTrigger -AtStartup
-$Supervisor = New-ScheduledTask -Action $SupervisorAction -Trigger $SupervisorTrigger -Principal $Principal -Settings $Settings
+$Supervisor = New-ScheduledTask -Action $SupervisorAction -Trigger $SupervisorTrigger -Principal $Principal -Settings $SupervisorSettings
 
 # ponytail: 10-year repetition duration stands in for indefinite; edit the task XML only if a truly open-ended trigger is required.
 $WatchdogAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --tick' -f $WatchdogScript)

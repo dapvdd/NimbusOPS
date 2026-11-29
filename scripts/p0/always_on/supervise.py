@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -107,6 +108,7 @@ def _extract_field_values(payload: Any, field: str) -> list[Any]:
 
 _GENERIC_TOKENS = frozenset({"start", "stop", "run", "serve", "uvicorn"})
 _VALUE_FLAGS = frozenset({"--host", "--port", "-p", "-executionpolicy"})
+_SQLITE_TIME_FIELDS = frozenset({"last_seen_at", "last_telemetry_at"})
 
 
 def _expected_process_tokens(comp: Component) -> tuple[set[str], list[tuple[str, str]]]:
@@ -284,6 +286,37 @@ class Supervisor:
                     pid_val = int(out)
                 return "OK", "process_ok", pid_val
             return "FAIL", "process_not_found", None
+
+        # Read-only SQLite freshness check (no bearer token needed, no product write).
+        if probe.startswith("sqlite:"):
+            rest = probe[len("sqlite:"):]
+            if "#" not in rest:
+                return "INVALID", "sqlite missing #field", None
+            source, field = rest.split("#", 1)
+            if field not in _SQLITE_TIME_FIELDS or not source:
+                return "INVALID", f"invalid sqlite spec: {source}#{field}", None
+            db_raw = self._config.get(source, source)
+            db_path = Path(os.path.expandvars(str(db_raw)))
+            if not db_path.is_file():
+                return "FAIL", f"sqlite db missing: {db_path.name}", None
+            try:
+                conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True, timeout=2)
+                try:
+                    rows = conn.execute(
+                        f"SELECT {field} FROM hosts WHERE {field} IS NOT NULL "
+                        f"ORDER BY {field} DESC LIMIT 1"
+                    ).fetchall()
+                finally:
+                    conn.close()
+            except sqlite3.Error as exc:
+                return "FAIL", f"sqlite read error: {exc}", None
+            timestamps = [dt for dt in (_parse_iso(row[0]) for row in rows) if dt is not None]
+            if not timestamps:
+                return "FAIL", f"missing or invalid {field}", None
+            age_s = (now - max(timestamps)).total_seconds()
+            if age_s > self._telemetry_stale_s:
+                return "FAIL", f"stale {field} ({age_s:.0f}s)", None
+            return "OK", "sqlite_fresh", None
 
         # Read-API JSON freshness check
         if probe.startswith("read-api:"):

@@ -138,6 +138,36 @@ def test_https_curl_probe_trusts_bundle_and_skips_only_revocation(supervisor_cas
     assert http_argv[-1] == "http://127.0.0.1:54076/"
 
 
+def test_sqlite_probe_reads_fresh_telemetry_read_only(tmp_path, supervisor_case):
+    import sqlite3
+
+    db = tmp_path / "demo.sqlite3"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE hosts (last_telemetry_at TEXT)")
+    conn.executemany(
+        "INSERT INTO hosts VALUES (?)",
+        [
+            ((supervisor_case.t0 - timedelta(seconds=15)).isoformat(),),
+            ((supervisor_case.t0 - timedelta(seconds=900)).isoformat(),),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    cfg = {
+        "live_db": str(db),
+        "components": [
+            {"name": "telemetry", "probe": "sqlite:live_db#last_telemetry_at", "start": None, "stop": None, "port": None}
+        ],
+    }
+    assert Supervisor(cfg).tick(now=supervisor_case.t0)[0]["action"] == "OK"
+
+    before = db.stat().st_mtime_ns
+    bad = dict(cfg, components=[{"name": "telemetry", "probe": "sqlite:live_db#password", "start": None, "stop": None, "port": None}])
+    assert Supervisor(bad).tick(now=supervisor_case.t0)[0]["action"] == "ALERT"
+    assert db.stat().st_mtime_ns == before
+
+
 def test_process_probe_uses_get_ciminstance(supervisor_case):
     seen: list[list[str]] = []
 
@@ -336,6 +366,8 @@ def test_template_config_seven_components_and_state_persistence(tmp_path, monkey
     monkeypatch.setattr(supervise, "state_path", lambda name: tmp_path / "state" / name)
     monkeypatch.setattr(supervise, "log_path", lambda name: tmp_path / "logs" / name)
     cfg = load_config(REPO / "scripts/p0/always_on/config.template.json")
+    # Keep this test independent of the live DB's current telemetry freshness.
+    cfg["live_db"] = str(tmp_path / "missing.sqlite3")
     sup = Supervisor(cfg, runner=lambda argv, *a, **k: CompletedProcess(argv, 1, "", "down"))
     assert set(sup.status()["components"]) == {
         "backend",

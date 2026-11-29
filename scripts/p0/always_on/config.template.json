@@ -94,7 +94,7 @@
     },
     {
       "name": "telemetry",
-      "probe": "read-api:http://127.0.0.1:53075/api/v1/hosts#last_telemetry_at",
+      "probe": "sqlite:live_db#last_telemetry_at",
       "start": null,
       "stop": null,
       "port": null
