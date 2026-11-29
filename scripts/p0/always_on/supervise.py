@@ -227,6 +227,23 @@ class Supervisor:
         except (OSError, subprocess.SubprocessError):
             return None
 
+    def _curl_argv(self, url: str) -> list[str]:
+        argv = ["curl", "--fail", "--silent", "--show-error", "--max-time", "5"]
+        if url.lower().startswith("https://") and os.name == "nt":
+            # ponytail: private issuing CA publishes no reachable CRL/OCSP, so Schannel reports
+            # "revocation status is unknown". Skip only revocation lookup; chain and hostname
+            # verification stay on. Re-add when a real CRL/OCSP endpoint exists.
+            argv.append("--ssl-no-revoke")
+            configured = self._config.get("ca_bundle")
+            if isinstance(configured, str) and configured.strip():
+                bundle = Path(os.path.expandvars(configured.strip()))
+            else:
+                bundle = self._resolve_state_file().parent.parent / "pki" / "bundles" / "current.pem"
+            if bundle.is_file():
+                argv.extend(["--cacert", str(bundle)])
+        argv.append(url)
+        return argv
+
     def _run_probe(self, comp: Component, now: datetime) -> tuple[str, str, int | None]:
         """Execute read-only probe for *comp*.
 
@@ -239,7 +256,7 @@ class Supervisor:
         # HTTP / HTTPS GET
         url_candidate = probe[4:].strip() if probe.startswith("GET ") else probe
         if url_candidate.startswith(("http://", "https://")) and not any(c.isspace() for c in url_candidate):
-            proc = self._exec(["curl", "--fail", "--silent", "--show-error", "--max-time", "5", url_candidate])
+            proc = self._exec(self._curl_argv(url_candidate))
             if proc is None:
                 return "FAIL", "probe_exec_error", None
             if proc.returncode == 0:
@@ -276,7 +293,7 @@ class Supervisor:
             url, field = rest.split("#", 1)
             if not url.startswith(("http://", "https://")) or any(c.isspace() for c in url) or not field:
                 return "INVALID", "invalid read-api spec", None
-            proc = self._exec(["curl", "--fail", "--silent", "--show-error", "--max-time", "5", url])
+            proc = self._exec(self._curl_argv(url))
             if proc is None:
                 return "FAIL", "probe_exec_error", None
             if proc.returncode != 0:

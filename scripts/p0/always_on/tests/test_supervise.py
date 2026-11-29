@@ -105,6 +105,39 @@ def test_http_and_https_probes_use_curl_without_insecure(supervisor_case):
     assert seen[1][-1] == "http://127.0.0.1:54076/"
 
 
+def test_https_curl_probe_trusts_bundle_and_skips_only_revocation(supervisor_case):
+    seen: list[list[str]] = []
+    bundle = supervisor_case.tmp / "pki" / "bundles" / "current.pem"
+    bundle.parent.mkdir(parents=True)
+    bundle.write_text("dummy bundle", encoding="utf-8")
+
+    def runner(argv, *a, **k):
+        seen.append(list(argv))
+        return CompletedProcess(argv, 0, '{"status":"ok"}', "")
+
+    cfg = {
+        "components": [
+            {"name": "proxy", "probe": "https://127.0.0.1:29443/api/v1/health", "start": None, "stop": None, "port": None},
+            {"name": "fe", "probe": "GET http://127.0.0.1:54076/", "start": None, "stop": None, "port": None},
+        ]
+    }
+    sup = Supervisor(
+        cfg,
+        state_file=supervisor_case.tmp / "state" / "supervisor-state.json",
+        runner=runner,
+    )
+    assert all(a["action"] == "OK" for a in sup.tick(now=supervisor_case.t0))
+
+    https_argv, http_argv = seen
+    # Chain and hostname verification stay on; only Schannel CRL/OCSP lookup is skipped.
+    assert "--ssl-no-revoke" in https_argv
+    assert "--cacert" in https_argv and str(bundle) in https_argv
+    assert "-k" not in https_argv and "--insecure" not in https_argv
+    assert "--ssl-no-revoke" not in http_argv and "--cacert" not in http_argv
+    assert https_argv[-1] == "https://127.0.0.1:29443/api/v1/health"
+    assert http_argv[-1] == "http://127.0.0.1:54076/"
+
+
 def test_process_probe_uses_get_ciminstance(supervisor_case):
     seen: list[list[str]] = []
 
