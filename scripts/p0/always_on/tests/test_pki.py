@@ -75,6 +75,17 @@ def test_chain_verifies_with_old_and_new_ca(material):
     assert verify_chain(material.cert, material.bundle).ok
 
 
+def test_ca_and_server_certs_carry_key_identifiers(material):
+    """Schannel/OpenSSL chain building needs SKI on CAs and AKI on leaves."""
+    from cryptography import x509
+
+    issuing = x509.load_pem_x509_certificate((material.pki / "issuing.pem").read_bytes())
+    server = x509.load_pem_x509_certificate(material.cert.read_bytes())
+    issuing.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
+    issuing.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+    server.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+
+
 def test_untrusted_ca_and_hostname_mismatch_rejected(tmp_path, material):
     untrusted = tmp_path / "untrusted.pem"
     untrusted.write_text(material.other.read_text())

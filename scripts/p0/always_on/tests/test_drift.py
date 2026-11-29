@@ -144,6 +144,13 @@ def test_no_bypass_on_parse_failure(runner_stub):
     assert state.status == "BLOCKED"
 
 
+def test_stripchart_timestamp_prefix_parsed(runner_stub):
+    """Real w32tm output prefixes each sample with a timestamp; parse the offset."""
+    text = "Tracking pool.ntp.org [103.169.192.229:123].\n11:39:24, +00.0015550s\n"
+    state = check_drift(runner=runner_stub, status="SYNCHRONIZED", stripchart_text=text)
+    assert state.status == "OK" and abs(state.offset_s - 0.001555) < 1e-6
+
+
 def test_state_persisted(runner_stub, tmp_path, monkeypatch):
     """check_drift persists drift-state.json via atomic_write_json."""
     import json

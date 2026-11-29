@@ -86,6 +86,8 @@ def _parse_offset(text: str) -> float | None:
     offset: float | None = None
     for line in text.splitlines():
         line = line.strip()
+        # Real `w32tm /stripchart` prefixes samples with "HH:MM:SS, ".
+        line = line.rsplit(",", 1)[-1].strip() if "," in line else line
         m = _RE_SHORT.match(line)
         if m:
             sign, sec, frac = m.groups()
