@@ -11,6 +11,7 @@ Assert ($text -notmatch 'DavidLab-Monitoring-Tunnel') 'Unrelated scheduled task 
 Assert ($text -match 'NimbusOpsAlwaysOnSupervisor') 'Supervisor task name missing'
 Assert ($text -match 'NimbusOpsAlwaysOnWatchdog') 'Watchdog task name missing'
 Assert ($text -match '--loop') 'Supervisor loop entrypoint missing'
+Assert ($text -match 'WorkingDirectory\s+\$RepoRoot') 'Task working directory must be the repo root'
 Assert ($text -match '--tick') 'Watchdog tick entrypoint missing'
 Assert ($text -match 'Highest') 'Highest run level missing'
 Assert ($text -match 'MultipleInstances\s+IgnoreNew') 'IgnoreNew instance policy missing'

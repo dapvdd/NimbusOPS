@@ -12,12 +12,13 @@ $Settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Execution
 # ponytail: --loop must outlive the 5-minute tick limit; zero means no execution time limit.
 $SupervisorSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
 
-$SupervisorAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --loop' -f $SupervisorScript)
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+$SupervisorAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --loop' -f $SupervisorScript) -WorkingDirectory $RepoRoot
 $SupervisorTrigger = New-ScheduledTaskTrigger -AtStartup
 $Supervisor = New-ScheduledTask -Action $SupervisorAction -Trigger $SupervisorTrigger -Principal $Principal -Settings $SupervisorSettings
 
 # ponytail: 10-year repetition duration stands in for indefinite; edit the task XML only if a truly open-ended trigger is required.
-$WatchdogAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --tick' -f $WatchdogScript)
+$WatchdogAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --tick' -f $WatchdogScript) -WorkingDirectory $RepoRoot
 $WatchdogTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 3650)
 $Watchdog = New-ScheduledTask -Action $WatchdogAction -Trigger $WatchdogTrigger -Principal $Principal -Settings $Settings
 

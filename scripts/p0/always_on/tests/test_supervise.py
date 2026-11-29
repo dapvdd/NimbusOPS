@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import datetime, timedelta, timezone
 from subprocess import CompletedProcess
 from types import SimpleNamespace
@@ -136,6 +137,27 @@ def test_https_curl_probe_trusts_bundle_and_skips_only_revocation(supervisor_cas
     assert "--ssl-no-revoke" not in http_argv and "--cacert" not in http_argv
     assert https_argv[-1] == "https://127.0.0.1:29443/api/v1/health"
     assert http_argv[-1] == "http://127.0.0.1:54076/"
+
+
+def test_detached_start_spawns_long_running_child_from_repo_root(supervisor_case, monkeypatch):
+    spawned = []
+
+    class FakePopen:
+        def __init__(self, argv, **kwargs):
+            spawned.append((list(argv), kwargs))
+
+    monkeypatch.setattr(supervise.subprocess, "Popen", FakePopen)
+    cfg = dict(supervisor_case.config, detached_start=True)
+    cfg["start_env"] = {"NIMBUSOPS_DATABASE_URL": "sqlite:///isolated/demo.sqlite3"}
+    sup = Supervisor(cfg, runner=supervisor_case.fake_runner)
+    assert sup.tick(now=supervisor_case.t0)[0]["action"] == "RESTART"
+    assert spawned
+    argv, kwargs = spawned[0]
+    assert argv == ["python", "-m", "uvicorn", "backend.app.main:app"]
+    assert kwargs["cwd"] == str(REPO)
+    assert kwargs["stdin"] == subprocess.DEVNULL
+    assert kwargs["creationflags"] != 0
+    assert kwargs["env"]["NIMBUSOPS_DATABASE_URL"] == "sqlite:///isolated/demo.sqlite3"
 
 
 def test_sqlite_probe_reads_fresh_telemetry_read_only(tmp_path, supervisor_case):
@@ -366,8 +388,9 @@ def test_template_config_seven_components_and_state_persistence(tmp_path, monkey
     monkeypatch.setattr(supervise, "state_path", lambda name: tmp_path / "state" / name)
     monkeypatch.setattr(supervise, "log_path", lambda name: tmp_path / "logs" / name)
     cfg = load_config(REPO / "scripts/p0/always_on/config.template.json")
-    # Keep this test independent of the live DB's current telemetry freshness.
+    # Keep this test independent of live processes and live telemetry freshness.
     cfg["live_db"] = str(tmp_path / "missing.sqlite3")
+    cfg["detached_start"] = False
     sup = Supervisor(cfg, runner=lambda argv, *a, **k: CompletedProcess(argv, 1, "", "down"))
     assert set(sup.status()["components"]) == {
         "backend",

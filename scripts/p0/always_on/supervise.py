@@ -25,6 +25,7 @@ if _REPO_ROOT not in sys.path:
 
 from scripts.p0.always_on.common import (  # noqa: E402
     REPO,
+    ROOT,
     append_event,
     atomic_write_json,
     load_config,
@@ -180,6 +181,8 @@ class Supervisor:
         self._crash_loop_restarts = int(thresholds.get("crash_loop_restarts", 5))
         self._crash_loop_window_s = int(thresholds.get("crash_loop_window_s", 600))
         self._telemetry_stale_s = int(thresholds.get("telemetry_stale_s", 120))
+        self._detached_start = bool(self._config.get("detached_start", False))
+        self._start_env = {str(k): str(v) for k, v in self._config.get("start_env", {}).items()}
         self._state: dict[str, dict[str, Any]] = {}
 
     def _resolve_state_file(self) -> Path:
@@ -411,6 +414,24 @@ class Supervisor:
         if not self._state:
             self._state = self._load_persisted_state()
 
+    def _spawn_detached(self, argv: list[str]) -> None:
+        """Launch a long-lived service without waiting for it to exit."""
+        flags = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        )
+        subprocess.Popen(
+            argv,
+            cwd=str(REPO),
+            env={**os.environ, **self._start_env},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+
     def _stop_and_start(self, comp: Component, pid: int | None) -> None:
         if comp.stop:
             needs_pid = any("{pid}" in arg for arg in comp.stop)
@@ -420,7 +441,10 @@ class Supervisor:
             elif not needs_pid:
                 self._exec(list(comp.stop))
         if comp.start:
-            self._exec(list(comp.start))
+            if self._detached_start:
+                self._spawn_detached(list(comp.start))
+            else:
+                self._exec(list(comp.start))
 
     def tick(self, now: datetime | None = None) -> list[dict[str, Any]]:
         """Run one supervision cycle across all configured components."""
@@ -580,8 +604,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=REPO / "scripts" / "p0" / "always_on" / "config.template.json",
-        help="Path to supervisor JSON config.",
+        default=None,
+        help="Path to supervisor JSON config (defaults to operator config, then template).",
     )
     parser.add_argument("--once", action="store_true", help="Run a single tick and exit.")
     parser.add_argument("--loop", action="store_true", help="Run continuously (explicit scheduler entrypoint).")
@@ -589,7 +613,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--restart", type=str, default=None, help="Restart a single named component and exit.")
     args = parser.parse_args(argv)
 
-    cfg = load_config(args.config)
+    config_path = args.config
+    if config_path is None:
+        operator_config = ROOT / "config.json"
+        config_path = operator_config if operator_config.is_file() else REPO / "scripts" / "p0" / "always_on" / "config.template.json"
+    cfg = load_config(config_path)
     sup = Supervisor(cfg)
     if args.status:
         print(json.dumps(sup.status(), indent=2))

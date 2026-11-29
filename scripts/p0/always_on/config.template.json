@@ -1,5 +1,6 @@
 {
   "state_root": "C:\\ProgramData\\NimbusOps\\always-on",
+  "detached_start": true,
   "live_db": "C:\\Users\\user\\AppData\\Local\\Temp\\opencode\\nimbusops-ubuntu-p0-0xk_lcve\\demo.sqlite3",
   "isolated_db": "C:\\ProgramData\\NimbusOps\\always-on\\rehearsal\\runtime\\demo-copy.sqlite3",
   "ssh_key": "C:\\Users\\user\\.ssh\\nimbusops-acceptance",
