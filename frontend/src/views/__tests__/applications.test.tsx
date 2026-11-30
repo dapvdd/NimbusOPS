@@ -236,11 +236,11 @@ const templates = {
 
 const productionTemplates = {
   templates: [
-    ...templates.templates,
-    { key: "traefik-whoami", name: "Traefik Whoami", description: "HTTP echo service.", image: "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55", container_port: 80, host_port: 18081, is_approved: true },
-    { key: "caddy-web", name: "Caddy Web Server", description: "Caddy web server.", image: "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424", container_port: 80, host_port: 18082, is_approved: true },
     { key: "apache-httpd", name: "Apache HTTP Server", description: "Apache HTTP server.", image: "httpd@sha256:5ddc13143f251758eb7277bdb5ec5afee3a67c5a226861ec4f12b6bcf5e62b8f", container_port: 80, host_port: 18083, is_approved: true },
+    { key: "caddy-web", name: "Caddy Web Server", description: "Caddy web server.", image: "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424", container_port: 80, host_port: 18082, is_approved: true },
     { key: "http-echo", name: "HTTP Echo Service", description: "HTTP echo service.", image: "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83f992ca124f939438c495aa9", container_port: 80, host_port: 18084, is_approved: true },
+    { key: "nginx-demo", name: "Nginx Web Server", description: "Deterministic single-container Nginx.", image: "nginx:1.27-alpine", container_port: 80, host_port: 18080, is_approved: true },
+    { key: "traefik-whoami", name: "Traefik Whoami", description: "HTTP echo service.", image: "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55", container_port: 80, host_port: 18081, is_approved: true },
   ],
 };
 
@@ -378,11 +378,11 @@ describe("Applications — rendering", () => {
     await waitFor(() => expect(selector).toBeEnabled());
     const options = within(selector).getAllByRole("option").map((option) => (option.textContent ?? "").split(" (")[0]);
     expect(options).toEqual([
+      "Apache HTTP Server",
+      "Caddy Web Server",
+      "HTTP Echo Service",
       "Nginx Web Server",
       "Traefik Whoami",
-      "Caddy Web Server",
-      "Apache HTTP Server",
-      "HTTP Echo Service",
     ]);
     expect(options.some((label) => /demo/i.test(label ?? ""))).toBe(false);
   });

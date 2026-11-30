@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+from types import MappingProxyType
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -45,7 +47,7 @@ ECHO_IMAGE = "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83
 
 # Display names stay production-like: no "Demo" in the browser catalog. The
 # nginx key stays pinned because a tracked deployment still references it.
-APPROVED_TEMPLATES: dict[str, dict[str, object]] = {
+_APPROVED_TEMPLATES: dict[str, dict[str, object]] = {
     "nginx-demo": {
         "name": "Nginx Web Server",
         "description": "Deterministic single-container Nginx serving the default page.",
@@ -87,6 +89,17 @@ APPROVED_TEMPLATES: dict[str, dict[str, object]] = {
         "is_approved": True,
     },
 }
+
+# The runtime allowlist is read-only, including each template's image pin.
+APPROVED_TEMPLATES: Mapping[str, Mapping[str, object]] = MappingProxyType({
+    key: MappingProxyType(definition) for key, definition in _APPROVED_TEMPLATES.items()
+})
+del _APPROVED_TEMPLATES
+
+# Exact key -> image pin allowlist; the deploy gate reads this frozen mapping.
+APPROVED_IMAGES: Mapping[str, object] = MappingProxyType({
+    key: definition["image"] for key, definition in APPROVED_TEMPLATES.items()
+})
 
 # Legacy catalog keys that must be renamed on startup. Deployment rows are
 # repointed first; container names and operation history are left untouched.
@@ -211,6 +224,7 @@ def list_templates(db: Session) -> list[DeploymentTemplate]:
         db.scalars(
             select(DeploymentTemplate)
             .where(DeploymentTemplate.is_approved)
+            .where(DeploymentTemplate.key.in_(APPROVED_TEMPLATES))
             .order_by(DeploymentTemplate.key)
         ).all()
     )
@@ -218,13 +232,13 @@ def list_templates(db: Session) -> list[DeploymentTemplate]:
 
 def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
     tmpl = db.get(DeploymentTemplate, key)
-    approved = APPROVED_TEMPLATES.get(key)
+    approved_image = APPROVED_IMAGES.get(key)
     if (
         tmpl is None
-        or approved is None
+        or approved_image is None
         or not tmpl.is_approved
         or tmpl.key != key
-        or tmpl.image != approved["image"]
+        or tmpl.image != approved_image
     ):
         raise ApiError(422, ErrorCode.INVALID_TEMPLATE, f"template {key!r} is not an approved template")
     return tmpl

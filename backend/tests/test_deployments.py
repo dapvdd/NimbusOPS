@@ -87,6 +87,65 @@ def test_catalog_has_five_production_labels_and_pinned_amd64_digests(client):
         assert tmpl["is_approved"] is True
 
 
+def test_approved_templates_allowlist_is_immutable():
+    from copy import deepcopy
+
+    from backend.app.services.deployments import APPROVED_TEMPLATES
+
+    original = deepcopy({key: dict(value) for key, value in APPROVED_TEMPLATES.items()})
+    probe = "__immutability_probe__"
+    try:
+        with pytest.raises(TypeError):
+            APPROVED_TEMPLATES[probe] = {"image": "nginx:latest"}
+        with pytest.raises(TypeError):
+            APPROVED_TEMPLATES["nginx-demo"]["image"] = "nginx:latest"
+    finally:
+        if type(APPROVED_TEMPLATES) is dict:  # RED-only cleanup; mappingproxy needs none.
+            APPROVED_TEMPLATES.clear()
+            APPROVED_TEMPLATES.update(original)
+
+
+def test_approved_images_allowlist_is_immutable():
+    from backend.app.services.deployments import APPROVED_IMAGES
+
+    with pytest.raises(TypeError):
+        APPROVED_IMAGES["nginx-demo"] = "nginx:latest"
+    with pytest.raises(TypeError):
+        APPROVED_IMAGES["whoami-demo"] = EXPECTED_CATALOG["traefik-whoami"][1]
+    with pytest.raises(TypeError):
+        del APPROVED_IMAGES["nginx-demo"]
+
+
+def test_legacy_whoami_demo_key_rejected_even_with_valid_whoami_digest(client, online_host, db_session):
+    from backend.app.models import DeploymentTemplate
+
+    db_session.add(DeploymentTemplate(
+        key="whoami-demo", name="Legacy Whoami", description="legacy",
+        image=EXPECTED_CATALOG["traefik-whoami"][1],
+        container_port=80, host_port=18081, is_approved=True,
+    ))
+    db_session.commit()
+
+    response = deploy(client, online_host[0], "whoami-demo")
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_TEMPLATE"
+
+
+def test_list_templates_hides_approved_rows_outside_canonical_catalog(client, db_session):
+    from backend.app.models import DeploymentTemplate
+
+    db_session.add(DeploymentTemplate(
+        key="whoami-demo", name="Legacy Whoami", image=EXPECTED_CATALOG["traefik-whoami"][1],
+        container_port=80, host_port=18081, is_approved=True,
+    ))
+    db_session.commit()
+
+    resp = client.get("/api/v1/templates")
+    assert resp.status_code == 200
+    keys = [t["key"] for t in resp.json()["templates"]]
+    assert keys == sorted(EXPECTED_CATALOG)
+
+
 def test_seed_renames_legacy_whoami_and_updates_display_names(client, db_session, online_host):
     from backend.app.models import DeploymentTemplate, Host, ManagedDeployment
     from backend.app.services.deployments import seed_templates
