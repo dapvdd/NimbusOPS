@@ -290,6 +290,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
   const [apps, setApps] = useState<ManagedAppListResponse | null>(null);
   const [hosts, setHosts] = useState<{ id: string; hostname: string; status: string }[]>([]);
   const [hostId, setHostId] = useState(selectedHostId ?? "");
+  const [templateKey, setTemplateKey] = useState("nginx-demo");
   const [error, setError] = useState<ApiFailure | null>(null);
   const [loading, setLoading] = useState(true);
   const [deploying, setDeploying] = useState(false);
@@ -300,6 +301,8 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
     try {
       const [t, a, h] = await Promise.all([api.listTemplates(), api.listApplications(), api.listHosts()]);
       setTemplates(t);
+      const keys = t.templates.map((item) => item.key);
+      setTemplateKey((current) => keys.includes(current) ? current : (keys[0] ?? ""));
       setApps(a);
       setHosts(h.hosts.map((x) => ({ id: x.id, hostname: x.hostname, status: x.status })));
       if (!hostId && h.hosts.length > 0) {
@@ -313,7 +316,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
     }
   }, [hostId]);
 
-  const tracking = useAdmittedOperation(`deploy:${hostId}:nginx-demo`, load);
+  const tracking = useAdmittedOperation(`deploy:${hostId}:${templateKey}`, load);
   const activeOp = tracking.operation;
 
   useEffect(() => {
@@ -323,11 +326,11 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
   }, [load]);
 
   const deployAction = async () => {
-    if (!admin || !hostId || deploying || tracking.unresolved || !tracking.begin()) return;
+    if (!admin || !hostId || !templateKey || deploying || tracking.unresolved || !tracking.begin()) return;
     setDeploying(true);
     setDeployError(null);
     try {
-      const resp = await api.deploy(hostId, "nginx-demo");
+      const resp = await api.deploy(hostId, templateKey);
       tracking.admit(resp.operation_id);
     } catch (err) {
       tracking.reject();
@@ -382,8 +385,9 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
           <label className="text-xs text-ink-300">
             Template
             <select
-              value="nginx-demo"
-              disabled
+              value={templateKey}
+              disabled={(templates?.templates.length ?? 0) <= 1}
+              onChange={(e) => setTemplateKey(e.target.value)}
               className="mt-1 block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-ink-100"
             >
               {(templates?.templates ?? []).map((t) => (
@@ -395,7 +399,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
           </label>
           <button
             onClick={deployAction}
-            disabled={deploying || tracking.unresolved || !hostId || selectedHostRevoked}
+            disabled={deploying || tracking.unresolved || !hostId || !templateKey || selectedHostRevoked}
             className="rounded-md bg-signal-info px-4 py-1.5 text-sm font-medium text-ink-950 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {deploying ? "Requesting…" : "Deploy"}
@@ -462,7 +466,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
         <h2 className="text-sm font-medium text-ink-100">Managed applications</h2>
         {applications.length === 0 ? (
           <div className="mt-3">
-            <EmptyPanel title="No applications deployed" detail="Deploy the Nginx demo to get started." />
+            <EmptyPanel title="No applications deployed" detail="Deploy the Nginx Web Server to get started." />
           </div>
         ) : (
           <div className="mt-3 space-y-3">

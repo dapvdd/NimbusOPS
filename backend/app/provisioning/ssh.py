@@ -288,8 +288,8 @@ def configure_installer_mode(source: str, mode: str) -> str:
     return source.replace("ReadWritePaths=$state", "ReadWritePaths=$state /run/docker.sock")
 
 
-AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-p0-selfservice2-ubuntu24.04-amd64.tar.gz"
-AGENT_SHA256 = "0598a5472e8fcf33ab05805921a3eb18cc57294d51ef63ca1664d401021744a0"
+AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-p0-templates-ubuntu24.04-amd64.tar.gz"
+AGENT_SHA256 = "60c17f5a329cf88ace39b0d74ac26861b13d1803a8149bdd1e2f4843579df885"
 
 
 def adapt_installer(source: str) -> str:

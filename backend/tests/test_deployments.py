@@ -43,6 +43,136 @@ def test_list_templates_lists_approved_nginx(client):
     assert tmpl["is_approved"] is True
 
 
+EXPECTED_CATALOG = {
+    "nginx-demo": (
+        "Nginx Web Server",
+        "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
+        18080,
+    ),
+    "traefik-whoami": (
+        "Traefik Whoami",
+        "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55",
+        18081,
+    ),
+    "caddy-web": (
+        "Caddy Web Server",
+        "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+        18082,
+    ),
+    "apache-httpd": (
+        "Apache HTTP Server",
+        "httpd@sha256:5ddc13143f251758eb7277bdb5ec5afee3a67c5a226861ec4f12b6bcf5e62b8f",
+        18083,
+    ),
+    "http-echo": (
+        "HTTP Echo Service",
+        "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83f992ca124f939438c495aa9",
+        18084,
+    ),
+}
+
+
+def test_catalog_has_five_production_labels_and_pinned_amd64_digests(client):
+    resp = client.get("/api/v1/templates")
+    assert resp.status_code == 200
+    templates = resp.json()["templates"]
+    assert [t["key"] for t in templates] == sorted(EXPECTED_CATALOG)
+    assert all("demo" not in t["name"].lower() for t in templates)
+    for tmpl in templates:
+        name, image, host_port = EXPECTED_CATALOG[tmpl["key"]]
+        assert tmpl["name"] == name
+        assert tmpl["image"] == image
+        assert tmpl["container_port"] == 80
+        assert tmpl["host_port"] == host_port
+        assert tmpl["is_approved"] is True
+
+
+def test_seed_renames_legacy_whoami_and_updates_display_names(client, db_session, online_host):
+    from backend.app.models import DeploymentTemplate, Host, ManagedDeployment
+    from backend.app.services.deployments import seed_templates
+
+    db_session.add(DeploymentTemplate(
+        key="whoami-demo", name="Whoami Demo", image=EXPECTED_CATALOG["traefik-whoami"][1],
+        container_port=80, host_port=18081, is_approved=True,
+    ))
+    legacy_nginx = db_session.get(DeploymentTemplate, "nginx-demo")
+    legacy_nginx.name = "Nginx Demo"
+    db_session.commit()
+    host = db_session.query(Host).first()
+    assert host is not None
+    tracked = ManagedDeployment(
+        host_id=host.id, template_key="whoami-demo", container_name="nimbusops-legacy-whoami",
+    )
+    db_session.add(tracked)
+    db_session.commit()
+
+    seed_templates(db_session)
+    seed_templates(db_session)
+
+    assert db_session.get(DeploymentTemplate, "whoami-demo") is None
+    assert db_session.get(DeploymentTemplate, "traefik-whoami").name == "Traefik Whoami"
+    assert db_session.get(DeploymentTemplate, "nginx-demo").name == "Nginx Web Server"
+    db_session.refresh(tracked)
+    assert tracked.template_key == "traefik-whoami"
+
+
+def test_seed_preserves_disapproved_template(client, db_session):
+    from backend.app.models import DeploymentTemplate
+    from backend.app.services.deployments import seed_templates
+
+    template = db_session.get(DeploymentTemplate, "caddy-web")
+    template.is_approved = False
+    db_session.commit()
+
+    seed_templates(db_session)
+
+    db_session.refresh(template)
+    assert template.is_approved is False
+    assert template.name == "Caddy Web Server"
+
+
+def test_seed_keeps_conflicting_legacy_deployment_without_losing_it(client, db_session, online_host):
+    from backend.app.models import DeploymentTemplate, Host, ManagedDeployment
+    from backend.app.services.deployments import seed_templates
+
+    host = db_session.get(Host, online_host[0])
+    db_session.add(DeploymentTemplate(
+        key="whoami-demo", name="Whoami Demo", image=EXPECTED_CATALOG["traefik-whoami"][1],
+        container_port=80, host_port=18081, is_approved=True,
+    ))
+    tracked = ManagedDeployment(
+        host_id=host.id, template_key="traefik-whoami", container_name="nimbusops-existing-whoami",
+    )
+    legacy = ManagedDeployment(
+        host_id=host.id, template_key="whoami-demo", container_name="nimbusops-legacy-whoami",
+    )
+    db_session.add_all([tracked, legacy])
+    db_session.commit()
+
+    seed_templates(db_session)
+    seed_templates(db_session)
+
+    db_session.refresh(tracked)
+    db_session.refresh(legacy)
+    assert tracked.template_key == "traefik-whoami"
+    assert legacy.template_key == "whoami-demo"
+    assert db_session.get(DeploymentTemplate, "whoami-demo").is_approved is False
+    assert db_session.get(DeploymentTemplate, "traefik-whoami") is not None
+
+
+@pytest.mark.parametrize(("key", "image", "host_port"), [
+    (key, image, port) for key, (_, image, port) in EXPECTED_CATALOG.items()
+    if key not in ("nginx-demo", "traefik-whoami")
+])
+def test_new_catalog_template_deploys_pinned_digest(client, online_host, key, image, host_port):
+    host_id, token = online_host
+    assert deploy(client, host_id, key).status_code == 202
+    command = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]
+    assert command["template"]["key"] == key
+    assert command["template"]["image"] == image
+    assert command["template"]["host_port"] == host_port
+
+
 def test_seed_upgrades_legacy_catalog_image_idempotently(client, db_session):
     from backend.app.models import DeploymentTemplate
     from backend.app.services.deployments import seed_templates
@@ -89,6 +219,16 @@ def test_normal_deploy_delivers_pinned_image_accepted_by_agent(client, online_ho
     assert executor.execute(command)["status"] == "SUCCEEDED"
     assert ["docker", "pull", image] in runner.calls
     assert next(argv for argv in runner.calls if argv[:2] == ["docker", "run"])[-1] == image
+
+
+def test_whoami_deploy_delivers_pinned_image_to_agent(client, online_host):
+    host_id, token = online_host
+    assert deploy(client, host_id, "traefik-whoami").status_code == 202
+    response = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token))
+    command = response.json()["commands"][0]
+    assert command["template"]["key"] == "traefik-whoami"
+    assert command["template"]["image"] == "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55"
+    assert command["template"]["host_port"] == 18081
 
 
 @pytest.mark.parametrize("operation", ["start", "stop", "restart"])

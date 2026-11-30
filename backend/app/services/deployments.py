@@ -38,6 +38,59 @@ OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART")
 # Product contract: Docker Hub's linux/amd64 platform manifest, not a mutable
 # tag or multi-platform index. Keep the independently packaged agent aligned.
 NGINX_IMAGE = "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+WHOAMI_IMAGE = "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55"
+CADDY_IMAGE = "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424"
+APACHE_IMAGE = "httpd@sha256:5ddc13143f251758eb7277bdb5ec5afee3a67c5a226861ec4f12b6bcf5e62b8f"
+ECHO_IMAGE = "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83f992ca124f939438c495aa9"
+
+# Display names stay production-like: no "Demo" in the browser catalog. The
+# nginx key stays pinned because a tracked deployment still references it.
+APPROVED_TEMPLATES: dict[str, dict[str, object]] = {
+    "nginx-demo": {
+        "name": "Nginx Web Server",
+        "description": "Deterministic single-container Nginx serving the default page.",
+        "image": NGINX_IMAGE,
+        "container_port": 80,
+        "host_port": 18080,
+        "is_approved": True,
+    },
+    "traefik-whoami": {
+        "name": "Traefik Whoami",
+        "description": "Lightweight HTTP echo service for deployment verification.",
+        "image": WHOAMI_IMAGE,
+        "container_port": 80,
+        "host_port": 18081,
+        "is_approved": True,
+    },
+    "caddy-web": {
+        "name": "Caddy Web Server",
+        "description": "Caddy serving the default site over HTTP.",
+        "image": CADDY_IMAGE,
+        "container_port": 80,
+        "host_port": 18082,
+        "is_approved": True,
+    },
+    "apache-httpd": {
+        "name": "Apache HTTP Server",
+        "description": "Apache HTTP Server serving the default site.",
+        "image": APACHE_IMAGE,
+        "container_port": 80,
+        "host_port": 18083,
+        "is_approved": True,
+    },
+    "http-echo": {
+        "name": "HTTP Echo Service",
+        "description": "HTTP echo endpoint for request inspection.",
+        "image": ECHO_IMAGE,
+        "container_port": 80,
+        "host_port": 18084,
+        "is_approved": True,
+    },
+}
+
+# Legacy catalog keys that must be renamed on startup. Deployment rows are
+# repointed first; container names and operation history are left untouched.
+LEGACY_TEMPLATE_KEYS = {"whoami-demo": "traefik-whoami"}
 
 
 def _utcnow() -> datetime:
@@ -105,26 +158,51 @@ def _get_deployment_or_404(db: Session, deployment_id: str) -> ManagedDeployment
 
 
 def seed_templates(db: Session) -> None:
-    """Idempotently seed the approved template catalog."""
-    approved = [
-        {
-            "key": "nginx-demo",
-            "name": "Nginx Demo",
-            "description": "Deterministic single-container Nginx serving the default page.",
-            "image": NGINX_IMAGE,
-            "container_port": 80,
-            "host_port": 18080,
-            "is_approved": True,
-        },
-    ]
-    for t in approved:
-        existing = db.get(DeploymentTemplate, t["key"])
-        if existing is None:
-            db.add(DeploymentTemplate(**t))
+    """Idempotently seed and upgrade the approved template catalog."""
+    for old_key, new_key in LEGACY_TEMPLATE_KEYS.items():
+        legacy = db.get(DeploymentTemplate, old_key)
+        if legacy is None:
+            continue
+        target = db.get(DeploymentTemplate, new_key)
+        if target is None:
+            target = DeploymentTemplate(key=new_key, **APPROVED_TEMPLATES[new_key])
+            db.add(target)
+            db.flush()
+        # A host may already track the target key. Never collapse two tracked
+        # deployments into one: repoint only the non-conflicting rows.
+        conflict_hosts = {
+            host_id
+            for host_id, in db.execute(
+                select(ManagedDeployment.host_id).where(ManagedDeployment.template_key == new_key)
+            )
+        }
+        repoint = update(ManagedDeployment).where(ManagedDeployment.template_key == old_key)
+        if conflict_hosts:
+            repoint = repoint.where(ManagedDeployment.host_id.notin_(conflict_hosts))
+        db.execute(repoint.values(template_key=new_key))
+        leftover = db.scalar(
+            select(ManagedDeployment.id)
+            .where(ManagedDeployment.template_key == old_key)
+            .limit(1)
+        )
+        if leftover is None:
+            db.delete(legacy)
         else:
-            # Upgrade the catalog only: tracked container names, ownership and
-            # operation history remain intact for legacy lifecycle operations.
-            existing.image = t["image"]
+            # Keep the FK target for the legacy row, but hide it from the
+            # browser catalog. Data preservation beats a cosmetic key rename.
+            legacy.is_approved = False
+        db.flush()
+
+    for key, definition in APPROVED_TEMPLATES.items():
+        existing = db.get(DeploymentTemplate, key)
+        if existing is None:
+            db.add(DeploymentTemplate(key=key, **definition))
+        else:
+            # Upgrade catalog metadata only: an operator's disapproval and
+            # tracked container names/history stay intact across restarts.
+            for field, value in definition.items():
+                if field != "is_approved":
+                    setattr(existing, field, value)
     db.commit()
 
 
@@ -140,11 +218,13 @@ def list_templates(db: Session) -> list[DeploymentTemplate]:
 
 def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
     tmpl = db.get(DeploymentTemplate, key)
+    approved = APPROVED_TEMPLATES.get(key)
     if (
         tmpl is None
+        or approved is None
         or not tmpl.is_approved
-        or tmpl.key != "nginx-demo"
-        or tmpl.image != NGINX_IMAGE
+        or tmpl.key != key
+        or tmpl.image != approved["image"]
     ):
         raise ApiError(422, ErrorCode.INVALID_TEMPLATE, f"template {key!r} is not an approved template")
     return tmpl

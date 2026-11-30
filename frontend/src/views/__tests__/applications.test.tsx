@@ -224,13 +224,23 @@ const templates = {
   templates: [
     {
       key: "nginx-demo",
-      name: "Nginx Demo",
+      name: "Nginx Web Server",
       description: "Deterministic single-container Nginx.",
       image: "nginx:1.27-alpine",
       container_port: 80,
       host_port: 18080,
       is_approved: true,
     },
+  ],
+};
+
+const productionTemplates = {
+  templates: [
+    ...templates.templates,
+    { key: "traefik-whoami", name: "Traefik Whoami", description: "HTTP echo service.", image: "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55", container_port: 80, host_port: 18081, is_approved: true },
+    { key: "caddy-web", name: "Caddy Web Server", description: "Caddy web server.", image: "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424", container_port: 80, host_port: 18082, is_approved: true },
+    { key: "apache-httpd", name: "Apache HTTP Server", description: "Apache HTTP server.", image: "httpd@sha256:5ddc13143f251758eb7277bdb5ec5afee3a67c5a226861ec4f12b6bcf5e62b8f", container_port: 80, host_port: 18083, is_approved: true },
+    { key: "http-echo", name: "HTTP Echo Service", description: "HTTP echo service.", image: "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83f992ca124f939438c495aa9", container_port: 80, host_port: 18084, is_approved: true },
   ],
 };
 
@@ -353,6 +363,30 @@ describe("Applications — rendering", () => {
     expect(screen.getByTestId("empty-panel")).toBeInTheDocument();
   });
 
+  it("offers five production template labels without Demo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(productionTemplates));
+        if (url.includes("/applications")) return Promise.resolve(jsonResponse(noApps));
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    const selector = await screen.findByLabelText(/^Template$/i);
+    await waitFor(() => expect(selector).toBeEnabled());
+    const options = within(selector).getAllByRole("option").map((option) => (option.textContent ?? "").split(" (")[0]);
+    expect(options).toEqual([
+      "Nginx Web Server",
+      "Traefik Whoami",
+      "Caddy Web Server",
+      "Apache HTTP Server",
+      "HTTP Echo Service",
+    ]);
+    expect(options.some((label) => /demo/i.test(label ?? ""))).toBe(false);
+  });
+
   it("renders error state when API unreachable", async () => {
     vi.stubGlobal(
       "fetch",
@@ -433,6 +467,67 @@ describe("Applications — deploy interaction", () => {
     await waitFor(() => expect(screen.getByTestId("op-progress")).toBeInTheDocument());
     // Terminal feedback after the poll flip.
     await waitFor(() => expect(screen.getByTestId("op-success")).toBeInTheDocument(), { timeout: 3000 });
+  });
+
+  it("deploy sends selected template key", async () => {
+    const twoTemplates = {
+      templates: [
+        ...templates.templates,
+        {
+          key: "traefik-whoami",
+          name: "Traefik Whoami",
+          description: "Lightweight HTTP echo service.",
+          image: "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55",
+          container_port: 80,
+          host_port: 18081,
+          is_approved: true,
+        },
+      ],
+    };
+    let deployBody: unknown;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes("/applications/deploy") && init?.method === "POST") {
+        deployBody = JSON.parse(String(init.body));
+        return Promise.resolve(jsonResponse({
+          operation_id: "op-selected",
+          deployment_id: "dep-selected",
+          host_id: "h-1",
+          template_key: "traefik-whoami",
+          status: "QUEUED",
+          container_name: "nimbusops-traefik-whoami-h-1",
+          app_url: "http://localhost:18081/",
+          deduplicated: false,
+        }));
+      }
+      if (url.includes("/operations/op-selected")) {
+        return Promise.resolve(jsonResponse({
+          id: "op-selected",
+          deployment_id: "dep-selected",
+          host_id: "h-1",
+          op_type: "DEPLOY",
+          status: "SUCCEEDED",
+          created_at: "2026-11-30T10:00:00Z",
+          updated_at: "2026-11-30T10:00:01Z",
+          completed_at: "2026-11-30T10:00:01Z",
+          result: { http_ok: true },
+          error_code: null,
+          error_message: null,
+        }));
+      }
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(twoTemplates));
+      if (url.includes("/applications")) return Promise.resolve(jsonResponse(noApps));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({}, 404));
+    }));
+
+    renderView();
+    const selector = await screen.findByLabelText(/^Template$/i);
+    expect(selector).toBeEnabled();
+    fireEvent.change(selector, { target: { value: "traefik-whoami" } });
+    fireEvent.click(await screen.findByRole("button", { name: /^deploy$/i }));
+
+    await waitFor(() => expect(deployBody).toEqual({ host_id: "h-1", template_key: "traefik-whoami" }));
+    expect(await screen.findByTestId("op-success")).toBeInTheDocument();
   });
 
   it("shows failure feedback with error code", async () => {
