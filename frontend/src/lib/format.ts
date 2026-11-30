@@ -14,14 +14,20 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 export function formatPercent(value: number | null | undefined): string {
-  if (value === null || undefined === value) return "—";
+  if (value === null || value === undefined) return "—";
   if (!Number.isFinite(value)) return "—";
   return `${value.toFixed(1)}%`;
 }
 
+/** Backend offsetless date-times are UTC, never the browser's local timezone. */
+function backendDate(iso: string): Date {
+  const offsetless = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+  return new Date(offsetless.test(iso) ? `${iso}Z` : iso);
+}
+
 export function formatUtcTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const d = new Date(iso);
+  const d = backendDate(iso);
   if (Number.isNaN(d.getTime())) return "unknown";
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
@@ -38,7 +44,7 @@ export function formatAge(seconds: number | null | undefined): string {
 
 export function ageSeconds(iso: string | null | undefined, now = Date.now()): number | null {
   if (!iso) return null;
-  const t = new Date(iso).getTime();
+  const t = backendDate(iso).getTime();
   if (Number.isNaN(t)) return null;
   return Math.max(0, (now - t) / 1000);
 }
