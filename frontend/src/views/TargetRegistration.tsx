@@ -111,7 +111,34 @@ export default function TargetRegistration({onRegistered}: Props) {
     .registration-checkbox input { margin-top: 2px; accent-color: #60a5fa; }
     .registration-form details { border-top: 1px solid #1e293b; padding-top: 16px; }
     .registration-form summary { cursor: pointer; color: #b7c8de; font-size: 0.875rem; font-weight: 600; }
-    .registration-form details ol { margin: 8px 0 0; padding-left: 20px; color: #b7c8de; font-size: 0.8125rem; line-height: 1.6; }
+    .registration-prep-body {
+      margin-top: 16px; padding: 16px 20px;
+      background: rgba(15, 23, 42, 0.5); border: 1px solid #1e293b;
+      border-radius: 10px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .registration-prep-body > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .registration-prep-body > div:first-child > code {
+      background: #020617; border: 1px solid #334155;
+      padding: 8px 12px; border-radius: 6px; font-family: monospace;
+      color: #cbd5e1; font-size: 0.75rem;
+    }
+    .registration-prep-body > p { margin: 0; color: #b7c8de; font-size: 0.875rem; line-height: 1.55; }
+    .registration-form details ol {
+      display: flex; flex-direction: column; gap: 6px;
+      margin: 0; padding-left: 20px; list-style-type: decimal;
+      color: #cbd5e1; font-size: 0.8125rem; line-height: 1.5;
+    }
+    .registration-prep-info {
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 12px; border-top: 1px solid #1e293b;
+      font-size: 0.875rem; line-height: 1.55;
+    }
+    .registration-prep-info p { margin: 0; color: #b7c8de; }
+    .registration-prep-info code { word-break: break-all; }
+    .registration-form > button[type="submit"] {
+      margin-top: 20px; width: auto; min-width: 180px;
+      align-self: flex-start; padding: 10px 20px;
+    }
     .registration-error { color: #f87171 !important; }
 
     section[aria-label="Automatic Setup"] > label:has(> select) {
@@ -172,14 +199,20 @@ export default function TargetRegistration({onRegistered}: Props) {
       <p className="registration-note">Leave blank to keep the in-guest <code>http://localhost:&lt;port&gt;/</code> link. Set a browser-reachable URL only when an approved SSH forward or private tunnel already exists.</p>
       <details>
         <summary>One-time target preparation</summary>
-        <div className="flex flex-wrap items-center gap-3">
-          <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-surface-3 text-ink-100 hover:bg-ink-700 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
-          <code className="text-xs text-ink-300">chmod +x nimbusops-prep.sh &amp;&amp; ./nimbusops-prep.sh</code>
+        <div className="registration-prep-body">
+          <div className="flex flex-wrap items-center gap-3">
+            <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-surface-3 text-ink-100 hover:bg-ink-700 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
+            <code className="text-xs text-ink-300">chmod +x nimbusops-prep.sh &amp;&amp; ./nimbusops-prep.sh</code>
+          </div>
+          <p>Run the downloaded script on the target VM (VirtualBox or Azure). It is read-only and prints the exact values for the fields above, in form order.</p>
+          <ol>{contract?.target_prerequisites.map(item => <li key={item}>{item}</li>)}</ol>
+          <div className="registration-prep-info">
+            <p>Provisioning origin: <code>{contract?.provisioning_origin || 'not configured on the controller'}</code>. <code>localhost</code> in that URL is resolved on the <em>target</em> while the installer runs, not in this browser and not necessarily on the controller. A Windows loopback URL cannot be reached from an Azure VM; use a controller-owned reverse forward or a network-reachable HTTPS origin first.</p>
+          </div>
+          <div className="registration-prep-info">
+            <p>Pinned artifact: <code>{contract?.agent_artifact ?? 'unknown'}</code> SHA-256 <code>{contract?.agent_sha256 ?? 'unknown'}</code>. {contract?.docker.note ?? 'Docker is off by default and is authorized later on the host page.'}</p>
+          </div>
         </div>
-        <p>Run the downloaded script on the target VM (VirtualBox or Azure). It is read-only and prints the exact values for the fields above, in form order.</p>
-        <ol>{contract?.target_prerequisites.map(item => <li key={item}>{item}</li>)}</ol>
-        <p>Provisioning origin: <code>{contract?.provisioning_origin || 'not configured on the controller'}</code>. <code>localhost</code> in that URL is resolved on the <em>target</em> while the installer runs, not in this browser and not necessarily on the controller. A Windows loopback URL cannot be reached from an Azure VM; use a controller-owned reverse forward or a network-reachable HTTPS origin first.</p>
-        <p>Pinned artifact: <code>{contract?.agent_artifact ?? 'unknown'}</code> SHA-256 <code>{contract?.agent_sha256 ?? 'unknown'}</code>. {contract?.docker.note ?? 'Docker is off by default and is authorized later on the host page.'}</p>
       </details>
       {error && <p className="registration-note registration-error" aria-live="polite">{error}</p>}
       <Button type="submit" disabled={busy || !profiles.length}>Add server</Button>
