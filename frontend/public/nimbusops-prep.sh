@@ -6,12 +6,56 @@
 set -u
 export LC_ALL=C
 
-WIDTH=74
-hr() { printf '+%s+\n' "$(printf '%*s' "$WIDTH" '' | tr ' ' '-')"; }
-kv() {
-  local key="$1" value="$2"
-  value="${value:0:43}"
-  printf '| %-26s %-43s |\n' "$key" "$value"
+valid_ipv4() {
+  local ip="$1" o1 o2 o3 o4 octet
+  printf '%s' "$ip" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || return 1
+  IFS=. read -r o1 o2 o3 o4 <<EOF
+$ip
+EOF
+  for octet in "$o1" "$o2" "$o3" "$o4"; do
+    [ "$((10#$octet))" -le 255 ] || return 1
+  done
+  return 0
+}
+
+is_tailscale_ip() {
+  local a b
+  IFS=. read -r a b _ <<EOF
+$1
+EOF
+  [ "$((10#$a))" -eq 100 ] && [ "$((10#$b))" -ge 64 ] && [ "$((10#$b))" -le 127 ]
+}
+
+is_private_ip() {
+  local a b
+  IFS=. read -r a b _ <<EOF
+$1
+EOF
+  a=$((10#$a)); b=$((10#$b))
+  [ "$a" -eq 10 ] && return 0
+  [ "$a" -eq 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ] && return 0
+  [ "$a" -eq 192 ] && [ "$b" -eq 168 ] && return 0
+  [ "$a" -eq 127 ] && return 0
+  [ "$a" -eq 169 ] && [ "$b" -eq 254 ] && return 0
+  return 1
+}
+
+http_text() {
+  local url="$1" header="${2:-}" timeout="${3:-2}" out=""
+  if command -v curl >/dev/null 2>&1; then
+    if [ -n "$header" ]; then
+      out="$(curl -fsS --max-time "$timeout" -H "$header" "$url" 2>/dev/null || true)"
+    else
+      out="$(curl -fsS --max-time "$timeout" "$url" 2>/dev/null || true)"
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if [ -n "$header" ]; then
+      out="$(wget -q -T "$timeout" --header="$header" -O - "$url" 2>/dev/null || true)"
+    else
+      out="$(wget -q -T "$timeout" -O - "$url" 2>/dev/null || true)"
+    fi
+  fi
+  printf '%s' "$out" | tr -d '[:space:]'
 }
 
 # --- operating system -------------------------------------------------------
@@ -31,51 +75,101 @@ kernel="$(uname -sr 2>/dev/null || printf unknown)"
 # --- hostname ---------------------------------------------------------------
 hostname_value="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || printf unknown)"
 
-# --- active non-loopback IPv4 -----------------------------------------------
+# --- address detection: public first, controller route, then Tailscale ------
+public_ip=""
+public_source=""
+imds_url='http://169.254.169.254/metadata/instance/network/interface/0/ipv4/ipAddress/0/publicIpAddress?api-version=2021-02-01&format=text'
+candidate="$(http_text "$imds_url" 'Metadata: true' 1)"
+if valid_ipv4 "$candidate" && ! is_private_ip "$candidate" && ! is_tailscale_ip "$candidate"; then
+  public_ip="$candidate"
+  public_source="Azure IMDS"
+fi
+if [ -z "$public_ip" ]; then
+  for url in 'https://api.ipify.org' 'https://ifconfig.me/ip'; do
+    candidate="$(http_text "$url" '' 2)"
+    if valid_ipv4 "$candidate" && ! is_private_ip "$candidate" && ! is_tailscale_ip "$candidate"; then
+      public_ip="$candidate"
+      public_source="public lookup"
+      break
+    fi
+  done
+fi
+
+route_ip=""
+route_dev=""
+if command -v ip >/dev/null 2>&1; then
+  route_info="$(ip -4 -o route get 1.1.1.1 2>/dev/null || true)"
+  route_ip="$(printf '%s\n' "$route_info" | sed -n 's/.* src \([0-9][0-9.]*\).*/\1/p' | head -n 1)"
+  route_dev="$(printf '%s\n' "$route_info" | sed -n 's/.* dev \([a-zA-Z0-9_-]*\).*/\1/p' | head -n 1)"
+fi
+valid_ipv4 "$route_ip" || route_ip=""
+
 addresses=""
 interface=""
 if command -v ip >/dev/null 2>&1; then
   while read -r addr dev; do
     [ -n "$addr" ] || continue
-    [ "$dev" = "lo" ] && continue
+    [ "$dev" = "lo:" ] && continue
     case "$addresses" in *" $addr "*) continue ;; esac
     addresses="$addresses $addr"
-    [ -z "$interface" ] && interface="$dev"
+    [ -z "$interface" ] && interface="${dev%:}"
   done <<EOF
-$(ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); gsub(/:$/, "", $2); print $4, $2}')
+$(ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4, $2}')
 EOF
 fi
 if [ -z "$addresses" ] && command -v hostname >/dev/null 2>&1; then
   addresses="$(hostname -I 2>/dev/null | tr ' ' '\n')"
 fi
 
-vbox_addr=""
-tailscale_addr=""
-other_addr=""
+tailscale_addr=""; tailscale_if=""
+private_addr=""; private_if=""
+other_addr=""; other_if=""
 for a in $addresses; do
+  valid_ipv4 "$a" || continue
   case "$a" in
     127.*|169.254.*|0.0.0.0) continue ;;
   esac
-  case "$a" in
-    192.168.56.*) [ -n "$vbox_addr" ] || vbox_addr="$a" ;;
-    100.*) [ -n "$tailscale_addr" ] || tailscale_addr="$a" ;;
-    *) [ -n "$other_addr" ] || other_addr="$a" ;;
-  esac
-done
-ip_value="${vbox_addr:-${tailscale_addr:-${other_addr:-not detected}}}"
-ip_note=""
-if [ "$ip_value" != "not detected" ]; then
-  case "$ip_value" in
-    192.168.56.*) ip_note="VirtualBox host-only" ;;
-    100.*) ip_note="Tailscale" ;;
-    *) ip_note="global interface" ;;
-  esac
-  [ -n "$interface" ] && ip_note="$ip_note on $interface"
-  if [ -n "$vbox_addr" ] && [ -n "$tailscale_addr" ] && [ "$ip_value" = "$vbox_addr" ]; then
-    ip_note="$ip_note; Tailscale $tailscale_addr also present"
+  if is_tailscale_ip "$a"; then
+    if [ -z "$tailscale_addr" ]; then tailscale_addr="$a"; tailscale_if="$interface"; fi
+  elif is_private_ip "$a"; then
+    if [ -z "$private_addr" ]; then private_addr="$a"; private_if="$interface"; fi
+  else
+    if [ -z "$other_addr" ]; then other_addr="$a"; other_if="$interface"; fi
   fi
+done
+
+ip_value="not detected"
+ip_label=""
+ip_reach_warning=""
+if [ -n "$public_ip" ]; then
+  ip_value="$public_ip"
+  ip_label="Public IPv4 ($public_source)"
+elif [ -n "$route_ip" ] && ! is_tailscale_ip "$route_ip"; then
+  ip_value="$route_ip"
+  ip_label="Private IPv4 (controller route)"
+  interface="$route_dev"
+elif [ -n "$private_addr" ]; then
+  ip_value="$private_addr"
+  ip_label="Private IPv4"
+  interface="$private_if"
+elif [ -n "$other_addr" ]; then
+  ip_value="$other_addr"
+  ip_label="Public IPv4 (local interface)"
+  interface="$other_if"
+elif [ -n "$tailscale_addr" ]; then
+  ip_value="$tailscale_addr"
+  ip_label="Tailscale IPv4"
+  interface="$tailscale_if"
 fi
-[ -n "$ip_note" ] && ip_value="$ip_value ($ip_note)"
+if [ "$ip_value" != "not detected" ]; then
+  [ -z "$public_ip" ] && [ -n "$interface" ] && ip_label="$ip_label on $interface"
+  ip_value="$ip_value ($ip_label)"
+  if [ -z "$public_ip" ]; then
+    ip_reach_warning="WARNING: no public IPv4 detected. The controller needs an address reachable from the controller and pinned in its known_hosts; $ip_value may be rejected."
+  fi
+else
+  ip_reach_warning="WARNING: no IPv4 detected. The controller needs a reachable address pinned in its known_hosts before Add server."
+fi
 
 # --- listening SSH port -----------------------------------------------------
 ssh_port=""
@@ -117,6 +211,7 @@ for candidate in /etc/nimbusops-az01-ca.pem /etc/nimbusops-ca.pem /etc/nimbusops
   custom_ca="$candidate"
   break
 done
+ca_slug=""
 if [ -n "$custom_ca" ]; then
   ca_value="$custom_ca"
   if command -v openssl >/dev/null 2>&1; then
@@ -126,6 +221,19 @@ if [ -n "$custom_ca" ]; then
       ca_value="$ca_value (CA:TRUE not verified)"
     fi
   fi
+  ca_base="$(basename "$custom_ca")"
+  case "$ca_base" in
+    nimbusops-*-ca.pem)
+      ca_stem="${ca_base%.pem}"
+      ca_stem="${ca_stem#nimbusops-}"
+      ca_stem="${ca_stem%-ca}"
+      case "$ca_stem" in
+        *-*) ca_slug="${ca_stem#*-}" ;;
+        *) ca_slug="$ca_stem" ;;
+      esac
+      ca_slug="$(printf '%s' "$ca_slug" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g; s/^-*//; s/-*$//' | cut -c1-32)"
+      ;;
+  esac
 else
   ca_value="(leave blank)"
   if [ -r "$system_ca" ]; then
@@ -157,26 +265,30 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 # --- suggestions ------------------------------------------------------------
-first_key=""
-for candidate in "${HOME:-/root}"/.ssh/*.pub; do
-  [ -f "$candidate" ] || continue
-  first_key="$(basename "$candidate" .pub)"
-  break
-done
-if [ -n "$first_key" ]; then
-  key_profile="${ssh_user}/${first_key}"
+if [ -n "$ca_slug" ]; then
+  instance="$ca_slug"
+  key_profile="$ca_slug"
 else
-  key_profile="${ssh_user} (no local .pub found)"
+  first_key=""
+  for candidate in "${HOME:-/root}"/.ssh/*.pub; do
+    [ -f "$candidate" ] || continue
+    first_key="$(basename "$candidate" .pub)"
+    break
+  done
+  if [ -n "$first_key" ]; then
+    key_profile="${ssh_user}/${first_key}"
+  else
+    key_profile="${ssh_user} (no local .pub found)"
+  fi
+  slug="$(printf '%s' "$hostname_value" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g; s/^-*//; s/-*$//' | cut -c1-24)"
+  [ -n "$slug" ] || slug="nimbusops-target"
+  case "$slug" in
+    [a-z0-9]*) ;;
+    *) slug="nimbusops-$slug" ;;
+  esac
+  instance="$slug"
+  [ -n "$existing_units" ] && instance="${slug}-02"
 fi
-
-slug="$(printf '%s' "$hostname_value" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g; s/^-*//; s/-*$//' | cut -c1-24)"
-[ -n "$slug" ] || slug="nimbusops-target"
-case "$slug" in
-  [a-z0-9]*) ;;
-  *) slug="nimbusops-$slug" ;;
-esac
-instance="$slug"
-[ -n "$existing_units" ] && instance="${slug}-02"
 instance="${instance:0:32}"
 
 if [ "$docker_status" = "installed, daemon reachable" ]; then
@@ -185,28 +297,56 @@ else
   mode="Telemetry-Only (Docker unavailable)"
 fi
 
-# --- output -----------------------------------------------------------------
-hr
-kv 'NIMBUSOPS TARGET PREP' 'read-only facts for /servers/new'
-hr
-kv 'Detected OS' "$os_pretty ($os_id $os_version)"
-kv 'Architecture' "$arch / $kernel"
-hr
-kv 'Hostname' "$hostname_value"
-kv 'IP address' "$ip_value"
-kv 'SSH port' "$ssh_port"
-kv 'SSH user' "$ssh_user"
-kv 'Key profile (suggested)' "$key_profile"
-kv 'Machine ID' "$machine_id"
-kv 'Instance name (suggested)' "$instance"
-kv 'CA bundle path' "$ca_value"
-kv 'Recommended mode' "$mode"
-hr
+# --- output: collect rows, then size the box to the longest value -----------
+row_keys=()
+row_values=()
+row_sep=()
+add_row() { row_keys+=("$1"); row_values+=("$2"); row_sep+=(0); }
+add_sep() { row_keys+=(""); row_values+=(""); row_sep+=(1); }
+
+add_sep
+add_row 'NIMBUSOPS TARGET PREP' 'read-only facts for /servers/new'
+add_row 'Detected OS' "$os_pretty ($os_id $os_version)"
+add_row 'Architecture' "$arch / $kernel"
+add_sep
+add_row 'Hostname' "$hostname_value"
+add_row 'IP address' "$ip_value"
+add_row 'SSH port' "$ssh_port"
+add_row 'SSH user' "$ssh_user"
+add_row 'Key profile (suggested)' "$key_profile"
+add_row 'Machine ID' "$machine_id"
+add_row 'Instance name (suggested)' "$instance"
+add_row 'CA bundle path' "$ca_value"
+add_row 'Recommended mode' "$mode"
+add_sep
+
+key_width=26
+value_width=43
+for i in "${!row_values[@]}"; do
+  [ "${row_sep[$i]}" -eq 1 ] && continue
+  [ "${#row_keys[$i]}" -gt "$key_width" ] && key_width="${#row_keys[$i]}"
+  [ "${#row_values[$i]}" -gt "$value_width" ] && value_width="${#row_values[$i]}"
+done
+inner_width=$((key_width + value_width + 3))
+
+hr() { printf '+%*s+\n' "$inner_width" '' | tr ' ' '-'; }
+row() { printf '| %-*s %-*s |\n' "$key_width" "$1" "$value_width" "$2"; }
+for i in "${!row_keys[@]}"; do
+  if [ "${row_sep[$i]}" -eq 1 ]; then
+    hr
+  else
+    row "${row_keys[$i]}" "${row_values[$i]}"
+  fi
+done
+
+if [ -n "$ip_reach_warning" ]; then
+  printf '%s\n' "$ip_reach_warning"
+fi
 printf 'Docker runtime: %s; %s.\n' "$docker_status" "$docker_group"
 if [ -n "$existing_units" ]; then
   printf 'Existing agent units: %s\n' "$existing_units"
 fi
 printf 'Copy the values above into Automatic Setup -> Add an Ubuntu server.\n'
-printf 'Key profile must be an exact ID configured by the operator; this box only suggests.\n'
+printf 'Key profile must match an exact ID available in the UI dropdown; this box only suggests.\n'
 printf 'Executor mode needs explicit operator authorization and Docker socket access.\n'
 printf 'Read-only run: no files written, no packages installed, no service changed.\n'

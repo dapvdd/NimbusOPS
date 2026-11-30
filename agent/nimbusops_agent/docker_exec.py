@@ -34,9 +34,13 @@ LABEL_DEPLOYMENT = "nimbusops.deployment"
 
 # Same product contract as the backend catalog: the approved linux/amd64
 # platform manifest. Exact matching rejects tags, other digests and aliases.
-APPROVED_IMAGES = frozenset(
-    {"nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"}
-)
+APPROVED_IMAGES = {
+    "nginx-demo": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
+    "traefik-whoami": "traefik/whoami@sha256:80f8bb74f634d45d55967820a702c5fddf01cf92968bb29ed7a3573dd16b0e55",
+    "caddy-web": "caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+    "apache-httpd": "httpd@sha256:5ddc13143f251758eb7277bdb5ec5afee3a67c5a226861ec4f12b6bcf5e62b8f",
+    "http-echo": "ealen/echo-server@sha256:491b3159ed7c1cfbc23b230398f5d866f19521c83f992ca124f939438c495aa9",
+}
 
 # Deployment safety ceilings (fixed argv; never operator-tunable via payload).
 CPU_LIMIT = "0.25"
@@ -262,7 +266,7 @@ class DockerExecutor:
         key = template.get("key", "")
         image = template.get("image", "")
         name = template.get("container_name", "")
-        if key != "nginx-demo" or not isinstance(image, str) or image not in APPROVED_IMAGES:
+        if not isinstance(key, str) or APPROVED_IMAGES.get(key) != image:
             raise ManagedResourceError(
                 f"template {key!r} / image {image!r} not approved"
             )
