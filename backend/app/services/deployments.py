@@ -35,6 +35,10 @@ TERMINAL = ("SUCCEEDED", "FAILED", "UNKNOWN")
 
 OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART")
 
+# Product contract: Docker Hub's linux/amd64 platform manifest, not a mutable
+# tag or multi-platform index. Keep the independently packaged agent aligned.
+NGINX_IMAGE = "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -107,15 +111,20 @@ def seed_templates(db: Session) -> None:
             "key": "nginx-demo",
             "name": "Nginx Demo",
             "description": "Deterministic single-container Nginx serving the default page.",
-            "image": "nginx:1.27-alpine",
+            "image": NGINX_IMAGE,
             "container_port": 80,
             "host_port": 18080,
             "is_approved": True,
         },
     ]
     for t in approved:
-        if db.get(DeploymentTemplate, t["key"]) is None:
+        existing = db.get(DeploymentTemplate, t["key"])
+        if existing is None:
             db.add(DeploymentTemplate(**t))
+        else:
+            # Upgrade the catalog only: tracked container names, ownership and
+            # operation history remain intact for legacy lifecycle operations.
+            existing.image = t["image"]
     db.commit()
 
 
@@ -131,7 +140,12 @@ def list_templates(db: Session) -> list[DeploymentTemplate]:
 
 def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
     tmpl = db.get(DeploymentTemplate, key)
-    if tmpl is None or not tmpl.is_approved:
+    if (
+        tmpl is None
+        or not tmpl.is_approved
+        or tmpl.key != "nginx-demo"
+        or tmpl.image != NGINX_IMAGE
+    ):
         raise ApiError(422, ErrorCode.INVALID_TEMPLATE, f"template {key!r} is not an approved template")
     return tmpl
 
@@ -139,12 +153,18 @@ def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
 # ------------------------------------------------------------- deployments
 
 
-def app_url_for(tmpl: DeploymentTemplate) -> str:
-    """Deterministic URL where the deployed app is reachable.
+def app_url_for(tmpl: DeploymentTemplate, hostname: str | None = None) -> str:
+    """Browser-reachable URL, using the ADMIN-configured per-host override.
 
-    Phase 2 scope: single-host, fixed host port per template; operator and
-    control server share the machine in this MVP.
+    Without an explicit override the historical in-guest loopback URL is kept;
+    no network exposure is changed implicitly.
     """
+    if hostname:
+        from ..provisioning.registration import app_access_url_for
+
+        configured = app_access_url_for(hostname)
+        if configured:
+            return configured
     return f"http://localhost:{tmpl.host_port}/"
 
 
@@ -464,21 +484,26 @@ def get_operation(db: Session, operation_id: str) -> DeploymentOperation:
 # ------------------------------------------------------------- app inventory
 
 
-def _reported_state(op: DeploymentOperation | None) -> tuple[str | None, bool | None, datetime | None]:
+def _reported_state(
+    op: DeploymentOperation | None,
+) -> tuple[str | None, bool | None, int | None, datetime | None]:
     """Extract agent-reported container state from the most recent op with evidence."""
     if op is None or not op.result_json:
-        return None, None, None
+        return None, None, None, None
     try:
         result = json.loads(op.result_json)
     except json.JSONDecodeError:
-        return None, None, None
+        return None, None, None, None
     state = result.get("container_state")
     http_ok = result.get("http_ok")
+    raw_status = result.get("http_status")
     if not isinstance(state, str):
         state = None
     if not isinstance(http_ok, bool):
         http_ok = None
-    return state, http_ok, op.completed_at or op.updated_at
+    if type(raw_status) is not int or not 100 <= raw_status <= 599:
+        raw_status = None
+    return state, http_ok, raw_status, op.completed_at or op.updated_at
 
 
 def list_managed_apps(db: Session) -> list[dict]:
@@ -492,7 +517,7 @@ def list_managed_apps(db: Session) -> list[dict]:
     apps = []
     for dep, host, tmpl in rows:
         last_op = _latest_op(db, dep.id)
-        state, http_ok, reported_at = _reported_state(last_op)
+        state, http_ok, http_status, reported_at = _reported_state(last_op)
         apps.append(
             {
                 "deployment_id": dep.id,
@@ -500,10 +525,11 @@ def list_managed_apps(db: Session) -> list[dict]:
                 "hostname": host.hostname,
                 "template_key": dep.template_key,
                 "container_name": dep.container_name,
-                "app_url": app_url_for(tmpl),
+                "app_url": app_url_for(tmpl, host.hostname),
                 "last_operation": _op_out(last_op) if last_op else None,
                 "container_state": state,
                 "http_ok": http_ok,
+                "http_status": http_status,
                 "reported_at": reported_at,
             }
         )
@@ -514,15 +540,17 @@ def get_container_state(db: Session, deployment_id: str) -> dict:
     """Actual container state as last reported by the agent (never fabricated)."""
     dep = _get_deployment_or_404(db, deployment_id)
     tmpl = db.get(DeploymentTemplate, dep.template_key)
+    host = db.get(Host, dep.host_id)
     last_op = _latest_op(db, dep.id)
-    state, http_ok, reported_at = _reported_state(last_op)
+    state, http_ok, http_status, reported_at = _reported_state(last_op)
     if state is None:
         state = "NOT_REPORTED"
     return {
         "deployment_id": dep.id,
         "container_state": state,
         "http_ok": http_ok,
+        "http_status": http_status,
         "reported_at": reported_at,
         "container_name": dep.container_name,
-        "app_url": app_url_for(tmpl) if tmpl else f"http://localhost:18080/",
+        "app_url": app_url_for(tmpl, host.hostname if host else None) if tmpl else f"http://localhost:18080/",
     }

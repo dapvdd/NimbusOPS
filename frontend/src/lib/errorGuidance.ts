@@ -219,6 +219,63 @@ export function guidanceFor(failure: unknown): ErrorGuidance {
         retryable: false,
       };
 
+    case "TARGET_ALREADY_REGISTERED":
+    case "EXISTING_IDENTITY_OR_BINDING":
+      return {
+        title: "Hostname, address, or machine ID already registered",
+        detail: "This target identity is already owned. Do not re-register or enroll again. Inspect the existing target in Setup History or Servers; use a new instance only for a separate installation on the same machine.",
+        code,
+        surface: "browser",
+        retryable: false,
+      };
+
+    case "SSH_PROFILE_NOT_CONFIGURED":
+    case "SSH_PROFILES_INVALID":
+      return {
+        title: "SSH key profile unavailable",
+        detail: "The controller has no valid key-based SSH profile. The operator must add an Ed25519 identity_file and pinned known_hosts to the server-side profiles file; passwords and browser-supplied keys are not accepted.",
+        code,
+        surface: "browser",
+        retryable: false,
+      };
+
+    case "HOST_KEY_NOT_PINNED":
+    case "SSH_PREFLIGHT_UNAVAILABLE":
+    case "SSH_PREFLIGHT_REJECTED":
+    case "PREFLIGHT_REJECTED":
+      return {
+        title: "SSH host identity or preflight rejected",
+        detail: "Preflight requires a pinned host key in controller known_hosts, the exact machine ID and hostname, Ubuntu 24.04 amd64, and no existing default identity. Verify the fingerprint out of band; do not accept a new fingerprint automatically.",
+        code,
+        surface: "browser",
+        retryable: false,
+      };
+
+    case "TARGET_REGISTRATION_NOT_CONFIGURED":
+    case "TARGET_POLICY_INVALID":
+    case "TARGET_POLICY_NOT_WRITABLE":
+      return {
+        title: "Target authorization policy unavailable",
+        detail: "The controller cannot persist a target. The operator must configure NIMBUSOPS_SSH_TARGETS_FILE and the worker's SSH profile file, then reload. No database edit is involved.",
+        code,
+        surface: "browser",
+        retryable: false,
+      };
+
+    case "UNSAFE_RETRY_REQUIRES_RECONCILIATION":
+    case "UNSAFE_RECONCILIATION":
+    case "INSTALLER_EXIT_NOT_PROVEN":
+    case "VERIFIED_CLEANUP_REQUIRED":
+    case "CANCELLATION_APPROVAL_REQUIRED":
+    case "INSTALLER_OR_WORKER_ACTIVE":
+      return {
+        title: "Installation outcome is not proven",
+        detail: "An interrupted installer has no authoritative exit record. Do not reinstall or re-enroll. Use the product's Reconcile action only when the product marks reconciliation_allowed=true; otherwise wait for the worker or investigate the target read-only.",
+        code,
+        surface: "operation",
+        retryable: false,
+      };
+
     default: {
       const is5xx = status !== undefined && status >= 500 && status < 600;
       return {

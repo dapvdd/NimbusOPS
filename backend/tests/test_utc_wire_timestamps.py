@@ -57,3 +57,26 @@ def test_host_wire_timestamps_preserve_sqlite_utc_and_nulls() -> None:
     for field in ("boot_time", "enrolled_at", "last_seen_at", "last_telemetry_at"):
         assert wire[field] == "2026-11-20T03:00:00Z"
     assert wire["credential_grace_until"] is None
+
+
+def _metrics(stamp: datetime) -> LatestMetrics:
+    return LatestMetrics(
+        recorded_at=stamp,
+        cpu_percent=0,
+        memory_used_bytes=1,
+        memory_total_bytes=2,
+        memory_used_percent=50,
+        disk_used_bytes=1,
+        disk_total_bytes=2,
+        disk_used_percent=50,
+    )
+
+
+def test_sqlite_naive_server_time_is_explicit_utc() -> None:
+    response = _metrics(datetime(2026, 11, 20))
+    assert response.model_dump(mode="json")["recorded_at"] == "2026-11-20T00:00:00Z"
+
+
+def test_aware_server_time_remains_utc() -> None:
+    response = _metrics(datetime(2026, 11, 20, tzinfo=timezone.utc))
+    assert response.model_dump(mode="json")["recorded_at"] == "2026-11-20T00:00:00Z"

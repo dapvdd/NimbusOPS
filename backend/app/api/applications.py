@@ -41,11 +41,18 @@ def _require_docker_enabled(db: Session, host_id: str) -> Host:
             ErrorCode.DOCKER_NOT_AUTHORIZED,
             "docker operations are disabled for this host; an operator must enable them",
         )
+    if host.agent_mode == "telemetry-only":
+        raise ApiError(
+            409,
+            ErrorCode.DOCKER_UNAVAILABLE,
+            "agent reports telemetry-only mode; activate the executor before deploying",
+        )
     return host
 
 
 def _op_response(db: Session, dep, op, dedup: bool) -> DeployResponse:
     tmpl = db.get(DeploymentTemplate, dep.template_key)
+    host = db.get(Host, dep.host_id)
     return DeployResponse(
         operation_id=op.id,
         deployment_id=dep.id,
@@ -53,7 +60,7 @@ def _op_response(db: Session, dep, op, dedup: bool) -> DeployResponse:
         template_key=dep.template_key,
         status=op.status,
         container_name=dep.container_name,
-        app_url=svc.app_url_for(tmpl),
+        app_url=svc.app_url_for(tmpl, host.hostname if host else None),
         deduplicated=dedup,
         op_type=op.op_type,
     )

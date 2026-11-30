@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiFailure } from "../api/client";
 import type { Host } from "../api/types";
@@ -12,14 +12,28 @@ import { Field } from "../ui/Field";
 import { InlineAlert } from "../ui/InlineAlert";
 import { StatusBadge } from "../ui/StatusBadge";
 import { Tabs } from "../ui/Tabs";
+import AutomaticSetup from './AutomaticSetup';
 
 type WizardStep = "host" | "mode" | "token" | "install" | "verify";
 
 export default function Onboarding() {
+  const [method, setMethod] = useState<'automatic' | 'manual'>('automatic');
+  return <div className="space-y-6">
+    <h1 className="text-3xl font-semibold">Add Server</h1>
+    <nav aria-label="Setup method" className="flex gap-3">
+      <Button aria-pressed={method === 'automatic'} onClick={() => setMethod('automatic')}>Automatic Setup (recommended)</Button>
+      <Button aria-pressed={method === 'manual'} onClick={() => setMethod('manual')}>Manual Bootstrap</Button>
+    </nav>
+    {method === 'automatic' ? <AutomaticSetup /> : <ManualOnboarding />}
+  </div>;
+}
+
+export function ManualOnboarding() {
   const navigate = useNavigate();
 
   const [step, setStep] = useState<WizardStep>("host");
   const [hostname, setHostname] = useState("");
+  const [caBundle, setCaBundle] = useState("");
   const [mode, setMode] = useState<"telemetry-only" | "executor">("telemetry-only");
 
   // Host existence check state
@@ -43,6 +57,8 @@ export default function Onboarding() {
   const [tokenConsumed, setTokenConsumed] = useState(false);
   const [tokenExpired, setTokenExpired] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const verificationInFlight = useRef(false);
 
   // Clear in-memory token on unmount for security
   useEffect(() => {
@@ -51,50 +67,55 @@ export default function Onboarding() {
     };
   }, []);
 
-  // Poll for token consumption and host appearance during verify step
-  useEffect(() => {
-    if (step !== "verify" || !tokenData) return;
-
-    let mounted = true;
-    const checkStatus = async () => {
-      if (document.visibilityState !== "visible") return;
+  // Manual refresh and polling use the same evidence and invalidation rules.
+  const checkStatus = useCallback(async (isCurrent: () => boolean = () => true) => {
+      if (!tokenData || verificationInFlight.current) return;
+      verificationInFlight.current = true;
       try {
         setPolling(true);
         const [tokenRes, hostRes] = await Promise.all([
           api.listBootstrapTokens({ limit: 50 }),
           api.listHosts(),
         ]);
-        if (!mounted) return;
+        if (!isCurrent()) return;
 
         const currentToken = tokenRes.tokens.find((t) => t.id === tokenData.id);
-        if (currentToken) {
-          if (currentToken.consumed_at) {
-            setTokenConsumed(true);
-          } else if (new Date(currentToken.expires_at).getTime() <= Date.now()) {
-            setTokenExpired(true);
-          }
-        }
+        setTokenConsumed(!!currentToken?.consumed_at);
+        setTokenExpired(!currentToken?.consumed_at && new Date(currentToken?.expires_at ?? tokenData.expires_at).getTime() <= Date.now());
+        setVerificationError(null);
 
         const proof = enrollmentProof(currentToken, hostRes.hosts);
         setHostRecord(proof.host);
         setOnboardingReady(proof.ready);
       } catch {
-        // Network blips during poll are ignored
+        if (!isCurrent()) return;
+        setHostRecord(null);
+        setOnboardingReady(false);
+        setTokenConsumed(false);
+        setTokenExpired(false);
+        setVerificationError("Verification unavailable. Current enrollment and telemetry status could not be confirmed. Retry Refresh Status.");
       } finally {
-        if (mounted) setPolling(false);
+        verificationInFlight.current = false;
+        if (isCurrent()) setPolling(false);
       }
+  }, [tokenData]);
+
+  // Poll for token consumption and host appearance during verify step.
+  useEffect(() => {
+    if (step !== "verify" || !tokenData) return;
+    let mounted = true;
+    const poll = () => {
+      if (document.visibilityState === "visible") void checkStatus(() => mounted);
     };
 
-    void checkStatus();
-    const timer = setInterval(() => {
-      void checkStatus();
-    }, 3000);
+    poll();
+    const timer = setInterval(poll, 3000);
 
     return () => {
       mounted = false;
       clearInterval(timer);
     };
-  }, [step, tokenData, hostname]);
+  }, [step, tokenData, checkStatus]);
 
   // Handle Step 1 submit
   const handleHostSubmit = async (e: React.FormEvent) => {
@@ -195,7 +216,8 @@ export default function Onboarding() {
   };
 
   const legacyCommands = installCommands(window.location.origin, "/var/lib/nimbusops-agent", mode);
-  const verified = verifiedInstallCommand(window.location.origin, hostname.trim(), reenrolling);
+  const validCaBundle = !caBundle || (/^\/[a-zA-Z0-9_./-]+$/.test(caBundle) && !caBundle.split("/").includes(".."));
+  const verified = verifiedInstallCommand(window.location.origin, hostname.trim(), reenrolling, validCaBundle && caBundle ? caBundle : undefined);
   const commands = mode === "telemetry-only"
     ? { promptToFile: verified, systemdTab: "# The verified installer above enrolls and starts the service. Do not run it twice.", foregroundTab: "# For diagnostics: sudo journalctl -u nimbusops-agent -n 50 --no-pager" }
     : legacyCommands;
@@ -289,6 +311,11 @@ export default function Onboarding() {
               />
             </Field>
 
+            <Field id="ca-bundle" label="Private CA bundle path (optional)" hint="Target-local, root-controlled PEM file. Leave empty for default public CA trust. Supported by the verified telemetry-only installer.">
+              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-ink-100" />
+            </Field>
+            {!validCaBundle && <InlineAlert variant="bad" title="Invalid CA path">Use an absolute path without spaces, shell characters or parent traversal.</InlineAlert>}
+
             {fleetCheckError && (
               <InlineAlert variant="bad" title="Duplicate check failed">
                 {fleetCheckError} The check must succeed before a token can be issued, otherwise
@@ -331,7 +358,7 @@ export default function Onboarding() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={!hostname.trim() || checkingFleet || !!existingHost}
+                disabled={!hostname.trim() || checkingFleet || !!existingHost || !validCaBundle}
                 loading={checkingFleet}
               >
                 Continue
@@ -399,6 +426,7 @@ export default function Onboarding() {
                 type="radio"
                 name="mode"
                 value="executor"
+                disabled={!!caBundle}
                 checked={mode === "executor"}
                 onChange={() => setMode("executor")}
                 className="sr-only"
@@ -561,11 +589,14 @@ export default function Onboarding() {
             <div>
               <h2 className="text-base font-semibold text-ink-100">Enrollment Status</h2>
               <p className="text-xs text-ink-300 mt-1">
-                Awaiting connection from <strong className="font-mono">{hostname}</strong>…
+                {verificationError ? "Current status unknown for " : onboardingReady ? "Enrollment verified for " : tokenExpired ? "Enrollment expired for " : "Verification pending for "}
+                <strong className="font-mono">{hostname}</strong>.
               </p>
             </div>
             {hostRecord && <StatusBadge status={hostRecord.status} />}
           </div>
+
+          {verificationError && <InlineAlert variant="bad" title="Verification unavailable">{verificationError.replace("Verification unavailable. ", "")}</InlineAlert>}
 
           {tokenExpired && !hostRecord && (
             <InlineAlert
@@ -597,24 +628,24 @@ export default function Onboarding() {
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">2. Token consumed by agent</span>
               <span className={tokenConsumed ? "text-signal-good font-semibold" : "text-ink-400"}>
-                {tokenConsumed ? "Consumed" : "Waiting for agent…"}
+                {verificationError ? "Unknown" : tokenConsumed ? "Consumed" : tokenExpired ? "Expired" : "Waiting for agent…"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">3. Host registered in fleet</span>
               <span className={hostRecord ? "text-signal-good font-semibold" : "text-ink-400"}>
-                {hostRecord ? "Registered" : "Waiting…"}
+                {verificationError ? "Unknown" : hostRecord ? "Registered" : "Waiting…"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">4. Telemetry heartbeat</span>
               <span className={onboardingReady ? "text-signal-good font-semibold" : "text-ink-400"}>
-                {onboardingReady ? "Active" : "Awaiting fresh heartbeat and telemetry…"}
+                {verificationError ? "Unknown" : onboardingReady ? "Active" : "Awaiting fresh heartbeat and telemetry…"}
               </span>
             </div>
           </div>
 
-          {!hostRecord && !tokenExpired && (
+          {!hostRecord && !tokenExpired && !verificationError && (
             <div className="flex items-center gap-3 text-xs text-ink-300">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-ink-600 border-t-signal-info" />
               <span>Waiting for agent enrollment… Polling every 3 seconds.</span>
@@ -635,25 +666,7 @@ export default function Onboarding() {
             <Button
               type="button"
               variant="secondary"
-              onClick={async () => {
-                setPolling(true);
-                try {
-                  const [tokenRes, hostRes] = await Promise.all([
-                    api.listBootstrapTokens({ limit: 50 }),
-                    api.listHosts(),
-                  ]);
-                  const ct = tokenRes.tokens.find((t) => t.id === tokenData?.id);
-                  setTokenConsumed(!!ct?.consumed_at);
-                  const proof = enrollmentProof(ct, hostRes.hosts);
-                  setHostRecord(proof.host);
-                  setOnboardingReady(proof.ready);
-                } catch {
-                  // A failed manual refresh keeps the previous state; polling
-                  // continues and the last-read values stay visible.
-                } finally {
-                  setPolling(false);
-                }
-              }}
+              onClick={() => void checkStatus()}
               loading={polling}
             >
               Refresh Status

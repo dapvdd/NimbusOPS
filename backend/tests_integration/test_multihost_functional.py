@@ -80,7 +80,7 @@ def test_two_identities_reconnect_and_host_queue_isolation(tmp_path):
                 identities.append(identity)
                 sender = Sender(server_url=base, host_id=identity.host_id, agent_token=identity.agent_token)
                 senders.append(sender)
-                assert run_cycle(sender, telemetry_only=True)[0]
+                assert run_cycle(sender, telemetry_only=(name == "uat-monitor-local"))[0]
                 # Assert immediately after this host's own cycle: with the
                 # 1s/2s test thresholds, a heartbeat older than a second is
                 # STALE/OFFLINE by design, and the next host's enrollment can

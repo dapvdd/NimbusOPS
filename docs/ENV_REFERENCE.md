@@ -21,6 +21,9 @@ has a code default: an absent enrollment token disables enrollment.
 | `NIMBUSOPS_BOOTSTRAP_TOKEN_TTL_SECONDS` | `600` | Default single-use bootstrap token TTL (max 3600). |
 | `NIMBUSOPS_LOGIN_RATE_LIMIT_ATTEMPTS` | `5` | Failed logins per window before 429. |
 | `NIMBUSOPS_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `300` | Sliding window length. |
+| `NIMBUSOPS_SSH_PROFILES_FILE` | *(empty)* | Operator-owned JSON of SSH credential references (`identity_file`, `known_hosts`, optional `ca_bundle`). Browser sees profile IDs only. |
+| `NIMBUSOPS_SSH_TARGETS_FILE` | *(empty)* | Atomically written target authorization store. Absent ⇒ provisioning disabled. An optional per-target `privileged_runner` is a narrow root-owned target-side path receiving the same `test`/`bash -c` arguments; absent ⇒ explicit `sudo -n`. |
+| `NIMBUSOPS_PROVISIONING_ORIGIN` | *(required by worker)* | HTTPS origin (no path/query) used by the pinned installer and the enrolled agent. |
 
 ## Agent
 

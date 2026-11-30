@@ -17,7 +17,7 @@ from agent.nimbusops_agent.docker_exec import (
 
 NGINX_TEMPLATE = {
     "key": "nginx-demo",
-    "image": "nginx:1.27-alpine",
+    "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
     "container_port": 80,
     "host_port": 8080,
     "container_name": "nimbusops-nginx-demo-abc12345",
@@ -71,7 +71,7 @@ def test_default_host_port_matches_template_catalog():
             "deployment_id": "dep-1",
             "template": {
                 "key": "nginx-demo",
-                "image": "nginx:1.27-alpine",
+                "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
                 "container_port": 80,
                 "container_name": "nimbusops-nginx-demo-abc12345",
             },
@@ -236,6 +236,48 @@ def test_stop_succeeds_and_verifies():
 
 
 # ------------------------------------------------------------ HTTP probe
+
+
+@pytest.mark.parametrize("status,expected", [(200, True), (204, False), (302, False)])
+def test_http_probe_requires_exact_200(monkeypatch, status, expected):
+    from agent.nimbusops_agent import docker_exec
+
+    class FakeResp:
+        status_code = status
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        def get(self, url, **kwargs):
+            return FakeResp()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(docker_exec.httpx, "Client", FakeClient)
+    assert DockerExecutor(runner=FakeRunner()).probe_http(8080) is expected
+
+
+def test_deploy_result_reports_exact_http_status(monkeypatch):
+    runner = FakeRunner(
+        results=[
+            (0, "24.0.7", ""),
+            (0, "", ""),
+            (0, "", ""),
+            (0, "Up 2 minutes", ""),
+        ]
+    )
+    monkeypatch.setattr(
+        DockerExecutor, "probe_status", lambda self, port, timeout=5.0: 200
+    )
+    outcome = DockerExecutor(runner=runner).deploy(NGINX_TEMPLATE, deployment_id="dep-1")
+    assert outcome["status"] == "SUCCEEDED"
+    assert outcome["result"]["http_ok"] is True
+    assert outcome["result"]["http_status"] == 200
 
 
 def test_http_probe_reports_ok(monkeypatch):

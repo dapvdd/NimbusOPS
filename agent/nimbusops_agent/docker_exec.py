@@ -21,7 +21,8 @@ from __future__ import annotations
 import json
 import logging
 import subprocess
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -31,8 +32,11 @@ MANAGED_PREFIX = "nimbusops-"
 LABEL_MANAGED = "nimbusops.managed=true"
 LABEL_DEPLOYMENT = "nimbusops.deployment"
 
-# Approved images the agent will run, double-checking upstream approval.
-APPROVED_IMAGES = {"nginx:1.27-alpine"}
+# Same product contract as the backend catalog: the approved linux/amd64
+# platform manifest. Exact matching rejects tags, other digests and aliases.
+APPROVED_IMAGES = frozenset(
+    {"nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8"}
+)
 
 # Deployment safety ceilings (fixed argv; never operator-tunable via payload).
 CPU_LIMIT = "0.25"
@@ -109,7 +113,9 @@ class DockerExecutor:
             return 127, "", f"docker CLI not found: {exc}"
         return proc.returncode, proc.stdout, proc.stderr
 
-    def _run(self, argv: list[str], timeout: float | None = None) -> tuple[int, str, str]:
+    def _run(
+        self, argv: list[str], timeout: float | None = None
+    ) -> tuple[int, str, str]:
         try:
             return self._runner(argv, timeout if timeout is not None else self._timeout)
         except FileNotFoundError as exc:
@@ -123,7 +129,9 @@ class DockerExecutor:
             ["docker", "version", "--format", "{{.Server.Version}}"], timeout=10.0
         )
         if code != 0:
-            raise DockerUnavailable(f"docker version failed: code={code} {err.strip()[:200]}")
+            raise DockerUnavailable(
+                f"docker version failed: code={code} {err.strip()[:200]}"
+            )
         if not out.strip():
             raise DockerUnavailable("docker version returned no server version")
         self._available = True
@@ -141,11 +149,19 @@ class DockerExecutor:
             if op_type == "DEPLOY":
                 return self._deploy(template, deployment_id)
             if op_type == "START":
-                return self._start(template.get("container_name", ""), deployment_id, template.get("host_port"))
+                return self._start(
+                    template.get("container_name", ""),
+                    deployment_id,
+                    template.get("host_port"),
+                )
             if op_type == "STOP":
                 return self._stop(template.get("container_name", ""), deployment_id)
             if op_type == "RESTART":
-                return self._restart(template.get("container_name", ""), deployment_id, template.get("host_port"))
+                return self._restart(
+                    template.get("container_name", ""),
+                    deployment_id,
+                    template.get("host_port"),
+                )
             if op_type == "INVENTORY":
                 return self._inventory()
             raise ManagedResourceError(f"op_type {op_type!r} is not approved")
@@ -175,12 +191,12 @@ class DockerExecutor:
                 "error_code": "TIMEOUT",
                 "error_message": str(exc)[:512] or "docker command timed out",
             }
-        except Exception as exc:  # unexpected: never crash the loop
+        except Exception as exc:  # noqa: BLE001 - executor boundary must return UNKNOWN
             return {
                 "status": "UNKNOWN",
                 "error_code": "UNKNOWN",
                 "error_message": f"{type(exc).__name__}: {exc}"[:512],
-        }
+            }
 
     # ---------------------------------------------------------- ownership
 
@@ -196,9 +212,15 @@ class DockerExecutor:
         )
         if code != 0:
             lowered = (err or "").lower()
-            if "no such object" in lowered or "no such container" in lowered or "not found" in lowered:
+            if (
+                "no such object" in lowered
+                or "no such container" in lowered
+                or "not found" in lowered
+            ):
                 return None
-            raise VerifyFailed(f"container inspection failed for {name!r} (exit={code})")
+            raise VerifyFailed(
+                f"container inspection failed for {name!r} (exit={code})"
+            )
         raw = (out or "").strip()
         if not raw or raw == "null":
             return {}
@@ -209,7 +231,9 @@ class DockerExecutor:
                 f"container inspection returned unparseable metadata for {name!r}"
             ) from exc
         if not isinstance(labels, dict):
-            raise VerifyFailed(f"container inspection returned unexpected metadata for {name!r}")
+            raise VerifyFailed(
+                f"container inspection returned unexpected metadata for {name!r}"
+            )
         return {str(k): str(v) for k, v in labels.items()}
 
     def _assert_owned(self, name: str, deployment_id: str) -> None:
@@ -220,9 +244,13 @@ class DockerExecutor:
         """
         labels = self._inspect_labels(name)
         if labels is None:
-            raise ManagedResourceError(f"container {name!r} does not exist on this host")
+            raise ManagedResourceError(
+                f"container {name!r} does not exist on this host"
+            )
         if labels.get("nimbusops.managed") != "true":
-            raise ManagedResourceError(f"container {name!r} is not managed by NimbusOps")
+            raise ManagedResourceError(
+                f"container {name!r} is not managed by NimbusOps"
+            )
         if labels.get("nimbusops.deployment") != deployment_id:
             raise ManagedResourceError(
                 f"container {name!r} belongs to a different deployment (ownership mismatch)"
@@ -234,10 +262,14 @@ class DockerExecutor:
         key = template.get("key", "")
         image = template.get("image", "")
         name = template.get("container_name", "")
-        if key != "nginx-demo" or image not in APPROVED_IMAGES:
-            raise ManagedResourceError(f"template {key!r} / image {image!r} not approved")
+        if key != "nginx-demo" or not isinstance(image, str) or image not in APPROVED_IMAGES:
+            raise ManagedResourceError(
+                f"template {key!r} / image {image!r} not approved"
+            )
         if not name.startswith(MANAGED_PREFIX):
-            raise ManagedResourceError(f"container name {name!r} outside managed prefix")
+            raise ManagedResourceError(
+                f"container name {name!r} outside managed prefix"
+            )
 
         # Validation first: unapproved scope never touches Docker at all.
         self.ensure_available()
@@ -264,7 +296,7 @@ class DockerExecutor:
                 ),
             }
 
-        # 1. Pull (explicit image tag; bounded output).
+        # 1. Pull the exact approved platform manifest (bounded output).
         code, _, err = self._run(["docker", "pull", image])
         if code != 0:
             return {
@@ -278,16 +310,23 @@ class DockerExecutor:
         #    All values are fixed here — never interpolated from the payload
         #    beyond the validated numeric port/name/deployment id.
         run_argv = [
-            "docker", "run", "-d",
-            "--name", name,
-            "--label", LABEL_MANAGED,
-            "--label", f"{LABEL_DEPLOYMENT}={deployment_id}",
-            "--restart", "no",
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--label",
+            LABEL_MANAGED,
+            "--label",
+            f"{LABEL_DEPLOYMENT}={deployment_id}",
+            "--restart",
+            "no",
             f"--cpus={CPU_LIMIT}",
             f"--memory={MEMORY_LIMIT}",
             f"--memory-swap={MEMORY_SWAP_LIMIT}",
             f"--pids-limit={PIDS_LIMIT}",
-            "-p", f"{PUBLISH_HOST}:{host_port}:{int(template.get('container_port', 80))}",
+            "-p",
+            f"{PUBLISH_HOST}:{host_port}:{int(template.get('container_port', 80))}",
             image,
         ]
         code, _, err = self._run(run_argv)
@@ -308,7 +347,9 @@ class DockerExecutor:
         # 3. Verify the container is actually running (evidence, not trust).
         return self._verify_running(name, deployment_id, host_port)
 
-    def _verify_running(self, name: str, deployment_id: str, host_port: int | None) -> dict[str, Any]:
+    def _verify_running(
+        self, name: str, deployment_id: str, host_port: int | None
+    ) -> dict[str, Any]:
         code, out, _ = self._run(
             ["docker", "ps", "--filter", f"name=^{name}$", "--format", "{{.Status}}"]
         )
@@ -325,13 +366,14 @@ class DockerExecutor:
                 "error_code": "VERIFY_FAILED",
                 "error_message": f"container not running after deploy (state={state!r})",
             }
-        http_ok = self.probe_http(host_port) if host_port else None
+        status = self.probe_status(host_port) if host_port else None
         return {
             "status": "SUCCEEDED",
             "result": {
                 "container_id": name,
                 "container_state": state,
-                "http_ok": http_ok,
+                "http_ok": status == 200 if host_port else None,
+                "http_status": status,
                 **({"app_url": f"http://localhost:{host_port}/"} if host_port else {}),
             },
         }
@@ -342,7 +384,9 @@ class DockerExecutor:
         """Public wrapper: run the approved DEPLOY operation."""
         return self._deploy(template, deployment_id)
 
-    def start(self, name: str, deployment_id: str, host_port: int | None = None) -> dict[str, Any]:
+    def start(
+        self, name: str, deployment_id: str, host_port: int | None = None
+    ) -> dict[str, Any]:
         """Public wrapper: start a managed container and verify."""
         return self._start(name, deployment_id, host_port)
 
@@ -350,9 +394,13 @@ class DockerExecutor:
         """Public wrapper: stop a managed container and verify."""
         return self._stop(name, deployment_id)
 
-    def _start(self, name: str, deployment_id: str, host_port: int | None = None) -> dict[str, Any]:
+    def _start(
+        self, name: str, deployment_id: str, host_port: int | None = None
+    ) -> dict[str, Any]:
         if not name.startswith(MANAGED_PREFIX):
-            raise ManagedResourceError(f"container name {name!r} outside managed prefix")
+            raise ManagedResourceError(
+                f"container name {name!r} outside managed prefix"
+            )
         self.ensure_available()
         self._assert_owned(name, deployment_id)
         code, _, err = self._run(["docker", "start", name])
@@ -366,7 +414,9 @@ class DockerExecutor:
 
     def _stop(self, name: str, deployment_id: str) -> dict[str, Any]:
         if not name.startswith(MANAGED_PREFIX):
-            raise ManagedResourceError(f"container name {name!r} outside managed prefix")
+            raise ManagedResourceError(
+                f"container name {name!r} outside managed prefix"
+            )
         self.ensure_available()
         self._assert_owned(name, deployment_id)
         code, _, err = self._run(["docker", "stop", name])
@@ -377,7 +427,15 @@ class DockerExecutor:
                 "error_message": f"stop failed: {err.strip()[:300]}",
             }
         code, out, _ = self._run(
-            ["docker", "ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Status}}"]
+            [
+                "docker",
+                "ps",
+                "-a",
+                "--filter",
+                f"name=^{name}$",
+                "--format",
+                "{{.Status}}",
+            ]
         )
         # RC2 F06: an inspection failure or an absent row proves nothing. It
         # must not become SUCCEEDED/EXITED evidence.
@@ -407,10 +465,14 @@ class DockerExecutor:
 
     # ------------------------------------------------------------ probe
 
-    def _restart(self, name: str, deployment_id: str, host_port: int | None = None) -> dict[str, Any]:
+    def _restart(
+        self, name: str, deployment_id: str, host_port: int | None = None
+    ) -> dict[str, Any]:
         """Phase 5: restart a managed container and verify it comes back."""
         if not name.startswith(MANAGED_PREFIX):
-            raise ManagedResourceError(f"container name {name!r} outside managed prefix")
+            raise ManagedResourceError(
+                f"container name {name!r} outside managed prefix"
+            )
         self.ensure_available()
         self._assert_owned(name, deployment_id)
         code, _, err = self._run(["docker", "restart", name])
@@ -458,14 +520,16 @@ class DockerExecutor:
                     k, _, v = pair.partition("=")
                     labels[k.strip()] = v.strip()
             managed = labels.get("nimbusops.managed") == "true"
-            containers.append({
-                "id": str(row.get("ID", ""))[:64],
-                "names": str(row.get("Names", ""))[:255],
-                "image": str(row.get("Image", ""))[:255],
-                "state": str(row.get("State", ""))[:32],
-                "managed": managed,
-                "deployment_id": labels.get("nimbusops.deployment"),
-            })
+            containers.append(
+                {
+                    "id": str(row.get("ID", ""))[:64],
+                    "names": str(row.get("Names", ""))[:255],
+                    "image": str(row.get("Image", ""))[:255],
+                    "state": str(row.get("State", ""))[:32],
+                    "managed": managed,
+                    "deployment_id": labels.get("nimbusops.deployment"),
+                }
+            )
         return {
             "status": "SUCCEEDED",
             "result": {
@@ -478,11 +542,15 @@ class DockerExecutor:
         """Public wrapper: read-only inventory snapshot."""
         return self._inventory()
 
-    def probe_http(self, port: int, timeout: float = 5.0) -> bool:
-        """HTTP availability probe; False on any failure (never raises)."""
+    def probe_status(self, port: int, timeout: float = 5.0) -> int | None:
+        """Exact HTTP status observed on the target's loopback port; None on error."""
         try:
             with httpx.Client(timeout=timeout) as client:
                 resp = client.get(f"http://127.0.0.1:{port}/")
-                return 200 <= resp.status_code < 400
-        except Exception:
-            return False
+                return int(resp.status_code)
+        except httpx.HTTPError:
+            return None
+
+    def probe_http(self, port: int, timeout: float = 5.0) -> bool:
+        """True only for an exact HTTP 200; False on any other status or error."""
+        return self.probe_status(port, timeout) == 200

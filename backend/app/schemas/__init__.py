@@ -1,4 +1,4 @@
-"""Pydantic schemas: agent (request) and public (response) contracts."""
+﻿"""Pydantic schemas: agent (request) and public (response) contracts."""
 
 from datetime import datetime, timezone
 from typing import Literal
@@ -312,6 +312,7 @@ class ManagedAppOut(BaseModel):
     # Agent-reported container state, if any.
     container_state: str | None
     http_ok: bool | None
+    http_status: int | None = None
     reported_at: datetime | None
 
 
@@ -324,6 +325,7 @@ class ContainerStateResponse(BaseModel):
     deployment_id: str
     container_state: Literal["CREATED", "RUNNING", "PAUSED", "EXITED", "DEAD", "NOT_REPORTED", "UNKNOWN"]
     http_ok: bool | None
+    http_status: int | None = None
     reported_at: datetime | None
     container_name: str
     app_url: str

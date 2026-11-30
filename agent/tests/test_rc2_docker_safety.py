@@ -18,7 +18,7 @@ NAME = "nimbusops-nginx-demo-abc12345"
 DEP = "dep-1"
 TEMPLATE = {
     "key": "nginx-demo",
-    "image": "nginx:1.27-alpine",
+    "image": "nginx@sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
     "container_port": 80,
     "host_port": 8080,
     "container_name": NAME,
@@ -190,9 +190,9 @@ def test_running_state_and_http_health_are_distinct(monkeypatch):
     r = Runner(labels=OWNED, ps_out="Up 5 seconds")
 
     def probe_false(self, port, timeout=5.0):
-        return False
+        return None
 
-    monkeypatch.setattr(DockerExecutor, "probe_http", probe_false)
+    monkeypatch.setattr(DockerExecutor, "probe_status", probe_false)
     out = DockerExecutor(runner=r).execute(
         {"op_type": "START", "deployment_id": DEP, "template": {"container_name": NAME, "host_port": 8080}}
     )

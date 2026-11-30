@@ -145,6 +145,7 @@ export interface ManagedApp {
   last_operation: Operation | null;
   container_state: string | null;
   http_ok: boolean | null;
+  http_status?: number | null;
   reported_at: string | null;
 }
 
@@ -157,6 +158,7 @@ export interface ContainerStateResponse {
   deployment_id: string;
   container_state: ContainerState;
   http_ok: boolean | null;
+  http_status?: number | null;
   reported_at: string | null;
   container_name: string;
   app_url: string;

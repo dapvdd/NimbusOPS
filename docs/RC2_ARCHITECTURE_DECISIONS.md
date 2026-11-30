@@ -154,5 +154,5 @@ installation is still unverified (see the readiness report).
 |---|---|---|
 | F03 durable execution receipts and result replay after a crash | PARTIAL | Claim fencing and single-winner results prevent stale/duplicate wins, but a *process* crash between effect and result delivery still needs a durable receipt store. Design decision required (agent-local journal vs server-issued receipt). |
 | F11 fleet list N+1 and unbounded legacy shape | OPEN | Needs a bulk latest-metric query and a frontend pagination contract; no measured throughput target exists yet. |
-| F13 `app_url` points at the operator's localhost | OPEN | Requires an approved host-specific access-endpoint design; removing the link is a product decision. |
+| F13 `app_url` points at the operator's localhost | PARTIAL | Resolved at the control plane: ADMIN can store a validated per-host `app_access_url` in the provisioning target; the resolver fails closed to the in-guest default, so no container bind/firewall/tunnel changes implicitly. Live browser reachability still needs rehearsal with an approved SSH forward or private tunnel. |
 | Runtime route-value upgrades for dev-tool advisories | OPEN | `react-router-dom` 6→7 and `vite`/`vitest` majors are breaking changes; see security acceptance. |

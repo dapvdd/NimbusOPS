@@ -1,0 +1,645 @@
+{
+  "candidate_sha": "c8948098825aced60f07db9be69ce1b6ed5e2950",
+  "classification": "functional reused VM, not fresh-host acceptance",
+  "observations": [
+    {
+      "at": "2026-11-23T02:30:51.715457+00:00",
+      "executor_call": "50e024ea-96f6-420c-8775-3d6773f857a4",
+      "generation": 1
+    },
+    {
+      "at": "2026-11-23T02:30:56.654603+00:00",
+      "first_product_probe_at": "2026-11-23T02:30:56.593760+00:00",
+      "probe_finished_at": "2026-11-23T02:30:56.654450+00:00",
+      "http_ok": false,
+      "operation_id": "50e024ea-96f6-420c-8775-3d6773f857a4",
+      "first_observed_http_200_at": null
+    },
+    {
+      "at": "2026-11-23T02:30:56.708725+00:00",
+      "engine": "nimbusops-nginx-demo-0eff3c8c",
+      "operation_id": "50e024ea-96f6-420c-8775-3d6773f857a4",
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 5480,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-11-23T02:30:55.837095812Z",
+        "FinishedAt": "0001-01-01T00:00:00Z"
+      },
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "nimbusops.deployment": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "nimbusops.managed": "true"
+      },
+      "host_config": {
+        "NanoCpus": 250000000,
+        "Memory": 134217728,
+        "MemorySwap": 134217728,
+        "PidsLimit": 64,
+        "Privileged": false,
+        "PortBindings": {
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "18080"
+            }
+          ]
+        }
+      },
+      "mounts": [],
+      "result": {
+        "status": "SUCCEEDED",
+        "result": {
+          "container_id": "nimbusops-nginx-demo-0eff3c8c",
+          "container_state": "RUNNING",
+          "http_ok": false,
+          "app_url": "http://localhost:18080/"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T02:30:56.747977+00:00",
+      "first_observed_http_200_at": "2026-11-23T02:30:56.708998+00:00",
+      "operation_id": "50e024ea-96f6-420c-8775-3d6773f857a4"
+    },
+    {
+      "at": "2026-11-23T02:31:11.024167+00:00",
+      "submission": "50e024ea-96f6-420c-8775-3d6773f857a4",
+      "generation": 1,
+      "ok": false,
+      "detail": "network error: ConnectError"
+    },
+    {
+      "at": "2026-11-23T02:31:11.026480+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": [
+        "50e024ea-96f6-420c-8775-3d6773f857a4"
+      ]
+    },
+    {
+      "at": "2026-11-23T02:40:56.745762+00:00",
+      "submission": "50e024ea-96f6-420c-8775-3d6773f857a4",
+      "generation": 1,
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "at": "2026-11-23T02:40:56.761428+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": []
+    },
+    {
+      "at": "2026-11-23T02:41:35.836861+00:00",
+      "executor_call": "3e45651d-8305-41b8-ba92-0cfd2045b91c",
+      "generation": 1
+    },
+    {
+      "at": "2026-11-23T02:41:36.614633+00:00",
+      "engine": "nimbusops-nginx-demo-0eff3c8c",
+      "operation_id": "3e45651d-8305-41b8-ba92-0cfd2045b91c",
+      "state": {
+        "Status": "exited",
+        "Running": false,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 0,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-11-23T02:30:55.837095812Z",
+        "FinishedAt": "2026-11-23T02:41:36.081092446Z"
+      },
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "nimbusops.deployment": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "nimbusops.managed": "true"
+      },
+      "host_config": {
+        "NanoCpus": 250000000,
+        "Memory": 134217728,
+        "MemorySwap": 134217728,
+        "PidsLimit": 64,
+        "Privileged": false,
+        "PortBindings": {
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "18080"
+            }
+          ]
+        }
+      },
+      "mounts": [],
+      "result": {
+        "status": "SUCCEEDED",
+        "result": {
+          "container_state": "EXITED",
+          "http_ok": null
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T02:41:36.687851+00:00",
+      "submission": "3e45651d-8305-41b8-ba92-0cfd2045b91c",
+      "generation": 1,
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "at": "2026-11-23T02:41:36.693896+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": []
+    },
+    {
+      "at": "2026-11-23T02:41:43.426203+00:00",
+      "executor_call": "0f3ce645-d831-4cea-8209-805e2f1655b5",
+      "generation": 1
+    },
+    {
+      "at": "2026-11-23T02:41:44.322775+00:00",
+      "first_product_probe_at": "2026-11-23T02:41:44.269303+00:00",
+      "probe_finished_at": "2026-11-23T02:41:44.322466+00:00",
+      "http_ok": true,
+      "operation_id": "0f3ce645-d831-4cea-8209-805e2f1655b5",
+      "first_observed_http_200_at": "2026-11-23T02:41:44.322487+00:00"
+    },
+    {
+      "at": "2026-11-23T02:41:44.372835+00:00",
+      "engine": "nimbusops-nginx-demo-0eff3c8c",
+      "operation_id": "0f3ce645-d831-4cea-8209-805e2f1655b5",
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 6025,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-11-23T02:41:43.634517485Z",
+        "FinishedAt": "2026-11-23T02:41:36.081092446Z"
+      },
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "nimbusops.deployment": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "nimbusops.managed": "true"
+      },
+      "host_config": {
+        "NanoCpus": 250000000,
+        "Memory": 134217728,
+        "MemorySwap": 134217728,
+        "PidsLimit": 64,
+        "Privileged": false,
+        "PortBindings": {
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "18080"
+            }
+          ]
+        }
+      },
+      "mounts": [],
+      "result": {
+        "status": "SUCCEEDED",
+        "result": {
+          "container_id": "nimbusops-nginx-demo-0eff3c8c",
+          "container_state": "RUNNING",
+          "http_ok": true,
+          "app_url": "http://localhost:18080/"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T02:41:44.412783+00:00",
+      "first_observed_http_200_at": "2026-11-23T02:41:44.372949+00:00",
+      "operation_id": "0f3ce645-d831-4cea-8209-805e2f1655b5"
+    },
+    {
+      "at": "2026-11-23T02:41:44.489882+00:00",
+      "submission": "0f3ce645-d831-4cea-8209-805e2f1655b5",
+      "generation": 1,
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "at": "2026-11-23T02:41:44.494827+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": []
+    },
+    {
+      "at": "2026-11-23T02:41:52.639878+00:00",
+      "executor_call": "a39ea0e7-664f-4407-ac8d-05e6f1148f81",
+      "generation": 1
+    },
+    {
+      "at": "2026-11-23T02:41:55.500682+00:00",
+      "first_product_probe_at": "2026-11-23T02:41:55.449482+00:00",
+      "probe_finished_at": "2026-11-23T02:41:55.500490+00:00",
+      "http_ok": true,
+      "operation_id": "a39ea0e7-664f-4407-ac8d-05e6f1148f81",
+      "first_observed_http_200_at": "2026-11-23T02:41:55.500512+00:00"
+    },
+    {
+      "at": "2026-11-23T02:41:55.540089+00:00",
+      "engine": "nimbusops-nginx-demo-0eff3c8c",
+      "operation_id": "a39ea0e7-664f-4407-ac8d-05e6f1148f81",
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 6257,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-11-23T02:41:54.254140857Z",
+        "FinishedAt": "2026-11-23T02:41:52.872881009Z"
+      },
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "nimbusops.deployment": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "nimbusops.managed": "true"
+      },
+      "host_config": {
+        "NanoCpus": 250000000,
+        "Memory": 134217728,
+        "MemorySwap": 134217728,
+        "PidsLimit": 64,
+        "Privileged": false,
+        "PortBindings": {
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "18080"
+            }
+          ]
+        }
+      },
+      "mounts": [],
+      "result": {
+        "status": "SUCCEEDED",
+        "result": {
+          "container_id": "nimbusops-nginx-demo-0eff3c8c",
+          "container_state": "RUNNING",
+          "http_ok": true,
+          "app_url": "http://localhost:18080/"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T02:41:55.583166+00:00",
+      "first_observed_http_200_at": "2026-11-23T02:41:55.540197+00:00",
+      "operation_id": "a39ea0e7-664f-4407-ac8d-05e6f1148f81"
+    },
+    {
+      "at": "2026-11-23T02:41:55.612900+00:00",
+      "submission": "a39ea0e7-664f-4407-ac8d-05e6f1148f81",
+      "generation": 1,
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "at": "2026-11-23T02:41:55.618072+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": []
+    },
+    {
+      "at": "2026-11-23T02:42:47.775187+00:00",
+      "executor_call": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "generation": 1
+    },
+    {
+      "at": "2026-11-23T02:42:49.160407+00:00",
+      "first_product_probe_at": "2026-11-23T02:42:49.105560+00:00",
+      "probe_finished_at": "2026-11-23T02:42:49.160190+00:00",
+      "http_ok": true,
+      "operation_id": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "first_observed_http_200_at": "2026-11-23T02:42:49.160222+00:00"
+    },
+    {
+      "at": "2026-11-23T02:42:49.247818+00:00",
+      "engine": "nimbusops-nginx-demo-0eff3c8c",
+      "operation_id": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "state": {
+        "Status": "running",
+        "Running": true,
+        "Paused": false,
+        "Restarting": false,
+        "OOMKilled": false,
+        "Dead": false,
+        "Pid": 6652,
+        "ExitCode": 0,
+        "Error": "",
+        "StartedAt": "2026-11-23T02:42:48.510027465Z",
+        "FinishedAt": "2026-11-23T02:42:48.053678182Z"
+      },
+      "image_id": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "labels": {
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "nimbusops.deployment": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "nimbusops.managed": "true"
+      },
+      "host_config": {
+        "NanoCpus": 250000000,
+        "Memory": 134217728,
+        "MemorySwap": 134217728,
+        "PidsLimit": 64,
+        "Privileged": false,
+        "PortBindings": {
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "18080"
+            }
+          ]
+        }
+      },
+      "mounts": [],
+      "result": {
+        "status": "SUCCEEDED",
+        "result": {
+          "container_id": "nimbusops-nginx-demo-0eff3c8c",
+          "container_state": "RUNNING",
+          "http_ok": true,
+          "app_url": "http://localhost:18080/"
+        }
+      }
+    },
+    {
+      "at": "2026-11-23T02:42:49.295467+00:00",
+      "first_observed_http_200_at": "2026-11-23T02:42:49.247924+00:00",
+      "operation_id": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1"
+    },
+    {
+      "at": "2026-11-23T02:42:53.191239+00:00",
+      "submission": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "generation": 1,
+      "ok": false,
+      "detail": "network error: RemoteProtocolError"
+    },
+    {
+      "at": "2026-11-23T02:42:53.192245+00:00",
+      "worker_outcome": "EXECUTED",
+      "pending": [
+        "b7b41554-2bef-48a0-935b-4fbe69c1b1a1"
+      ]
+    },
+    {
+      "at": "2026-11-23T02:43:04.873819+00:00",
+      "claim_only": {
+        "commands": [
+          {
+            "id": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+            "deployment_id": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+            "host_id": "0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f",
+            "op_type": "RESTART",
+            "status": "RUNNING",
+            "created_at": "2026-11-23T02:42:44.970861",
+            "updated_at": "2026-11-23T02:43:04.729694",
+            "completed_at": null,
+            "result": null,
+            "error_code": null,
+            "error_message": null,
+            "template": {
+              "key": "nginx-demo",
+              "image": "nginx:1.27-alpine",
+              "container_port": 80,
+              "host_port": 18080,
+              "container_name": "nimbusops-nginx-demo-0eff3c8c"
+            },
+            "claim_generation": 2
+          }
+        ]
+      }
+    },
+    {
+      "at": "2026-11-23T02:43:07.045711+00:00",
+      "submission": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "generation": 1,
+      "ok": false,
+      "detail": "result rejected: status=RUNNING"
+    },
+    {
+      "at": "2026-11-23T02:43:07.053804+00:00",
+      "worker_outcome": "IDLE",
+      "pending": [
+        "b7b41554-2bef-48a0-935b-4fbe69c1b1a1"
+      ]
+    },
+    {
+      "at": "2026-11-23T02:43:21.479870+00:00",
+      "submission": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "generation": 1,
+      "ok": false,
+      "detail": "result rejected: status=RUNNING"
+    },
+    {
+      "at": "2026-11-23T02:43:21.529764+00:00",
+      "submission": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+      "generation": 3,
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "at": "2026-11-23T02:43:21.535803+00:00",
+      "worker_outcome": "IDLE",
+      "pending": []
+    }
+  ],
+  "final_snapshot": {
+    "at": "2026-11-23T02:43:26.932442+00:00",
+    "operations": [
+      {
+        "id": "50e024ea-96f6-420c-8775-3d6773f857a4",
+        "op_type": "DEPLOY",
+        "status": "SUCCEEDED",
+        "claim_generation": 1,
+        "claimed_at": "2026-11-23 02:30:51.602807",
+        "timeout_at": "2026-11-23 02:40:51.602807",
+        "completed_at": "2026-11-23 02:40:56.571106",
+        "result_json": "{\"app_url\": \"http://localhost:18080/\", \"container_id\": \"nimbusops-nginx-demo-0eff3c8c\", \"container_state\": \"RUNNING\", \"http_ok\": false}",
+        "events": [
+          {
+            "event": "CREATED",
+            "at": "2026-11-23 02:30:43.551159",
+            "detail": "template=nginx-demo host=fullmvp-cont-20261123"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:30:51.606124",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "RESULT",
+            "at": "2026-11-23 02:40:56.574589",
+            "detail": "status=SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "3e45651d-8305-41b8-ba92-0cfd2045b91c",
+        "op_type": "STOP",
+        "status": "SUCCEEDED",
+        "claim_generation": 1,
+        "claimed_at": "2026-11-23 02:41:35.406195",
+        "timeout_at": "2026-11-23 02:51:35.406195",
+        "completed_at": "2026-11-23 02:41:36.205625",
+        "result_json": "{\"container_state\": \"EXITED\", \"http_ok\": null}",
+        "events": [
+          {
+            "event": "CREATED",
+            "at": "2026-11-23 02:41:34.178335",
+            "detail": "deployment=548c64eb-0285-4d6a-9410-63a03ad5ad2e"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:41:35.410747",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "RESULT",
+            "at": "2026-11-23 02:41:36.206863",
+            "detail": "status=SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "0f3ce645-d831-4cea-8209-805e2f1655b5",
+        "op_type": "START",
+        "status": "SUCCEEDED",
+        "claim_generation": 1,
+        "claimed_at": "2026-11-23 02:41:42.348299",
+        "timeout_at": "2026-11-23 02:51:42.348299",
+        "completed_at": "2026-11-23 02:41:43.305154",
+        "result_json": "{\"container_id\": \"nimbusops-nginx-demo-0eff3c8c\", \"container_state\": \"RUNNING\", \"http_ok\": true, \"app_url\": \"http://localhost:18080/\"}",
+        "events": [
+          {
+            "event": "CREATED",
+            "at": "2026-11-23 02:41:41.229513",
+            "detail": "deployment=548c64eb-0285-4d6a-9410-63a03ad5ad2e"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:41:42.351975",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "RESULT",
+            "at": "2026-11-23 02:41:43.306436",
+            "detail": "status=SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "a39ea0e7-664f-4407-ac8d-05e6f1148f81",
+        "op_type": "RESTART",
+        "status": "SUCCEEDED",
+        "claim_generation": 1,
+        "claimed_at": "2026-11-23 02:41:50.630551",
+        "timeout_at": "2026-11-23 02:51:50.630551",
+        "completed_at": "2026-11-23 02:41:55.416623",
+        "result_json": "{\"container_id\": \"nimbusops-nginx-demo-0eff3c8c\", \"container_state\": \"RUNNING\", \"http_ok\": true, \"app_url\": \"http://localhost:18080/\"}",
+        "events": [
+          {
+            "event": "CREATED",
+            "at": "2026-11-23 02:41:48.497503",
+            "detail": "deployment=548c64eb-0285-4d6a-9410-63a03ad5ad2e"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:41:50.637003",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "RESULT",
+            "at": "2026-11-23 02:41:55.417751",
+            "detail": "status=SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "b7b41554-2bef-48a0-935b-4fbe69c1b1a1",
+        "op_type": "RESTART",
+        "status": "SUCCEEDED",
+        "claim_generation": 3,
+        "claimed_at": "2026-11-23 02:43:20.063622",
+        "timeout_at": "2026-11-23 02:43:35.063622",
+        "completed_at": "2026-11-23 02:43:20.094714",
+        "result_json": "{\"app_url\": \"http://localhost:18080/\", \"container_id\": \"nimbusops-nginx-demo-0eff3c8c\", \"container_state\": \"RUNNING\", \"http_ok\": true}",
+        "events": [
+          {
+            "event": "CREATED",
+            "at": "2026-11-23 02:42:44.972255",
+            "detail": "deployment=548c64eb-0285-4d6a-9410-63a03ad5ad2e"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:42:46.206680",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "REQUEUED_TIMEOUT",
+            "at": "2026-11-23 02:43:04.732130",
+            "detail": "claim timeout exceeded"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:43:04.739130",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "REQUEUED_TIMEOUT",
+            "at": "2026-11-23 02:43:20.066396",
+            "detail": "claim timeout exceeded"
+          },
+          {
+            "event": "CLAIMED",
+            "at": "2026-11-23 02:43:20.075347",
+            "detail": "host=0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f"
+          },
+          {
+            "event": "RESULT",
+            "at": "2026-11-23 02:43:20.096166",
+            "detail": "status=SUCCEEDED"
+          }
+        ]
+      }
+    ],
+    "inventory": [
+      {
+        "deployment_id": "548c64eb-0285-4d6a-9410-63a03ad5ad2e",
+        "host_id": "0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f",
+        "hostname": "fullmvp-cont-20261123",
+        "template_key": "nginx-demo",
+        "container_name": "nimbusops-nginx-demo-0eff3c8c",
+        "app_url": "http://localhost:18080/",
+        "last_operation": "id='b7b41554-2bef-48a0-935b-4fbe69c1b1a1' deployment_id='548c64eb-0285-4d6a-9410-63a03ad5ad2e' host_id='0eff3c8c-ae54-4d8b-98cb-edee5cb92e4f' op_type='RESTART' status='SUCCEEDED' created_at=datetime.datetime(2026, 11, 23, 2, 42, 44, 970861) updated_at=datetime.datetime(2026, 11, 23, 2, 43, 20, 94714) completed_at=datetime.datetime(2026, 11, 23, 2, 43, 20, 94714) result={'app_url': 'http://localhost:18080/', 'container_id': 'nimbusops-nginx-demo-0eff3c8c', 'container_state': 'RUNNING', 'http_ok': True} error_code=None error_message=None",
+        "container_state": "RUNNING",
+        "http_ok": true,
+        "reported_at": "2026-11-23 02:43:20.094714"
+      }
+    ],
+    "telemetry_host": [
+      {
+        "id": "f1f850be-0cc9-4c7d-bd48-d4a4cc5fd7f9",
+        "hostname": "ubuntuserver",
+        "last_seen_at": "2026-11-23 02:43:07.308874",
+        "last_telemetry_at": "2026-11-23 02:43:07.582544"
+      }
+    ]
+  }
+}
