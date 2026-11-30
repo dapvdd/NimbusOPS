@@ -7,7 +7,6 @@ root. Passwords, private key contents and remote output are never logged.
 import hashlib
 import ipaddress
 import json
-import os
 import re
 import shlex
 import subprocess
@@ -15,6 +14,35 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+
+# Windows opens a console for every ssh.exe child; hide the transient flash.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def validate_privileged_runner(value: str) -> str:
+    """Accept only a root-owned absolute target-side runner path."""
+    if value and (
+        not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_./-]*", value)
+        or ".." in value.split("/")
+    ):
+        raise ValueError("INVALID_PRIVILEGED_RUNNER")
+    return value
+
+
+def validate_target_ca_bundle(value: str | None) -> str | None:
+    """Validate the one simple absolute CA path grammar used by the product."""
+    if value is None:
+        return None
+    parts = value.split("/")
+    if (
+        not isinstance(value, str)
+        or not re.fullmatch(r"/[a-zA-Z0-9_./-]+", value)
+        or ".." in parts
+        or "." in parts
+        or "//" in value
+    ):
+        raise ValueError("invalid absolute target CA bundle path")
+    return value
 
 
 def validate_app_access_url(value: str) -> str:
@@ -57,16 +85,13 @@ class Target:
     port: int = 22
     ca_bundle: str | None = None
     instance: str = ""
+    privileged_runner: str = ""
     agent_mode: str = "telemetry-only"
     app_access_url: str = ""
 
     def __post_init__(self) -> None:
-        if self.ca_bundle is not None and (
-            not isinstance(self.ca_bundle, str)
-            or not re.fullmatch(r"/[a-zA-Z0-9_./-]+", self.ca_bundle)
-            or ".." in self.ca_bundle.split("/")
-        ):
-            raise ValueError("invalid absolute target CA bundle path")
+        validate_target_ca_bundle(self.ca_bundle)
+        validate_privileged_runner(self.privileged_runner)
         ipaddress.ip_address(self.address)  # No DNS rebinding or option injection.
         for value in (self.id, self.username, self.hostname):
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}", value):
@@ -81,7 +106,10 @@ class Target:
             raise ValueError("invalid agent mode")
         validate_app_access_url(self.app_access_url)
         for value in (self.identity_file, self.known_hosts):
-            if not value.startswith("/") or any(c in value for c in "\r\n\x00"):
+            absolute = value.startswith("/") or re.fullmatch(
+                r"[A-Za-z]:[\\/][^\r\n\x00]+", value
+            )
+            if not absolute or any(c in value for c in "\r\n\x00"):
                 raise ValueError("absolute server-side credential references required")
 
 
@@ -139,21 +167,15 @@ def ssh_argv(target: Target) -> list[str]:
     ]
 
 
-def privileged_argv(args: list[str]) -> list[str]:
-    """Opt-in narrow root runner; the default remains explicit `sudo -n`.
+def privileged_argv(args: list[str], runner: str = "") -> list[str]:
+    """Target-owned narrow root runner; the default remains explicit `sudo -n`.
 
     A rehearsal runner is root-owned on the target and validates every
     argument. It never changes what the product installs or how it enrolls.
     """
-    runner = os.environ.get("NIMBUSOPS_PRIVILEGED_RUNNER", "")
     if not runner:
         return ["sudo", "-n", *args]
-    if (
-        not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_./-]*", runner)
-        or ".." in runner.split("/")
-    ):
-        raise ValueError("INVALID_PRIVILEGED_RUNNER")
-    return ["sudo", "-n", runner, *args]
+    return ["sudo", "-n", validate_privileged_runner(runner), *args]
 
 
 PREFLIGHT = """set -eu
@@ -172,7 +194,7 @@ fi
 def preflight_script(target: Target) -> str:
     suffix = f"-{target.instance}" if target.instance else ""
     return PREFLIGHT.format(
-        sudo=shlex.join(privileged_argv([])),
+        sudo=shlex.join(privileged_argv([], target.privileged_runner)),
         state=f"/var/lib/nimbusops-agent{suffix}",
         unit=f"/etc/systemd/system/nimbusops-agent{suffix}.service",
     )
@@ -210,6 +232,7 @@ def preflight(target: Target) -> dict[str, str]:
             capture_output=True,
             timeout=30,
             check=False,
+            creationflags=NO_WINDOW,
         )
     except (OSError, subprocess.TimeoutExpired):
         raise ValueError("SSH_PREFLIGHT_UNAVAILABLE") from None
@@ -348,7 +371,8 @@ def _run_install(
     """Drain stdout with bounded memory; never capture stderr or persist raw text."""
     captured = bytearray()
     with subprocess.Popen(
-        argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        creationflags=NO_WINDOW,
     ) as process:
         assert process.stdout is not None and process.stdin is not None
 
@@ -545,7 +569,7 @@ def verify_legacy_cleanup(target: Target, job_id: str, generation: int) -> str |
         return None
     try:
         result = _run_install(
-            ssh_argv(target) + [shlex.join(privileged_argv(["legacy-cleanup-status"]))],
+            ssh_argv(target) + [shlex.join(privileged_argv(["legacy-cleanup-status"], target.privileged_runner))],
             input="", timeout=5,
         )
     except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -562,7 +586,7 @@ def read_installer_failure(target: Target, binding: str) -> int | None:
         return None
     try:
         result = _run_install(
-            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", result_script(target)]))],
+            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", result_script(target)], target.privileged_runner))],
             input=binding + "\n", timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -591,7 +615,7 @@ def install(
         script = durable_wrapper(target, script)
     try:
         result = _run_install(
-            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", script]))],
+            ssh_argv(target) + [shlex.join(privileged_argv(["bash", "-c", script], target.privileged_runner))],
             input=(binding + "\n" if binding else "") + token + "\n",
             timeout=600,
         )

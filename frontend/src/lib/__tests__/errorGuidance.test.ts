@@ -28,6 +28,21 @@ describe("errorGuidance", () => {
     }
   });
 
+  it("maps provisioning failures to actionable next steps", () => {
+    const cases: [string, RegExp][] = [
+      ["TARGET_ALREADY_REGISTERED", /already registered/i],
+      ["SSH_PROFILE_NOT_CONFIGURED", /SSH key profile unavailable/i],
+      ["HOST_KEY_NOT_PINNED", /host identity or preflight rejected/i],
+      ["TARGET_POLICY_INVALID", /authorization policy unavailable/i],
+      ["INSTALLER_EXIT_NOT_PROVEN", /outcome is not proven/i],
+    ];
+    for (const [code, title] of cases) {
+      const g = guidanceFor(new ApiFailure("http", code, 409, code));
+      expect(g.title).toMatch(title);
+      expect(g.detail.length).toBeGreaterThan(20);
+    }
+  });
+
   it("maps BOOTSTRAP_TOKEN_ACTIVE to revoke and reissue", () => {
     const err = new ApiFailure("http", "Token active", 409, "BOOTSTRAP_TOKEN_ACTIVE");
     const g = guidanceFor(err);

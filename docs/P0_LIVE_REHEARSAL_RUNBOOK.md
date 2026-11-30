@@ -243,9 +243,10 @@ process was identified as `-m uvicorn backend.app.main:app --host 127.0.0.1
 --port 53075`, cwd `...\nimbusops-ubuntu-p0-0xk_lcve`; restarted as PID 30652
 with `NIMBUSOPS_SSH_PROFILES_FILE=C:\tmp\nimbusops-p0\ssh-profiles.json`,
 `NIMBUSOPS_SSH_TARGETS_FILE=C:\tmp\nimbusops-p0\ssh-targets.json`,
-`NIMBUSOPS_PROVISIONING_ORIGIN=https://127.0.0.1:28443`,
-`NIMBUSOPS_PRIVILEGED_RUNNER=/usr/local/sbin/nimbusops-p0`. Worker PID 5500 uses
-the same env. Vite stays on 53076. `ssh-profiles.json` now has **no** `ca_bundle`.
+`NIMBUSOPS_PROVISIONING_ORIGIN=https://127.0.0.1:28443`. Worker PID 5500 uses
+the same env. The demo target entry carries
+`privileged_runner=/usr/local/sbin/nimbusops-p0`; other targets use explicit
+`sudo -n`. Vite stays on 53076. `ssh-profiles.json` now has **no** `ca_bundle`.
 
 Loopback-only HTTPS origin `https://127.0.0.1:28443` serves `/releases` and
 proxies `/api`. Recreate with `python C:\tmp\nimbusops-p0\proxy.py`. Required

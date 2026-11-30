@@ -62,6 +62,24 @@ it("extracts error code and message into ApiFailure", async () => {
   }
 });
 
+it("maps a stable FastAPI detail code into ApiFailure.code", async () => {
+  const fetch = stubFetch();
+  fetch.mockResolvedValueOnce({
+    ok: false,
+    status: 404,
+    json: async () => ({ detail: "HOST_KEY_NOT_PINNED" }),
+  });
+
+  try {
+    await api.getHost("valid-host-id");
+    expect.unreachable("should have thrown ApiFailure");
+  } catch (err: any) {
+    expect(err.kind).toBe("http");
+    expect(err.status).toBe(404);
+    expect(err.code).toBe("HOST_KEY_NOT_PINNED");
+  }
+});
+
 it("readiness returns 503 as data and throws on network error", async () => {
   const fetch = stubFetch();
 

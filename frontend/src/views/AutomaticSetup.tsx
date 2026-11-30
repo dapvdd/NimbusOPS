@@ -58,6 +58,7 @@ export default function AutomaticSetup() {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [reconciled, setReconciled] = useState(false);
   useEffect(() => {
@@ -94,8 +95,29 @@ export default function AutomaticSetup() {
     void poll();
     return () => { active = false; clearTimeout(timer); };
   }, [jobId, detailRefresh]);
+  async function removeSelected() {
+    const target = targets.find(item => item.id === selected);
+    if (!target || busy) return;
+    if (!window.confirm(`Remove authorized target ${target.hostname} — ${target.address}? Enrolled servers are not affected.`)) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const removed = await provisioning.removeTarget(selected);
+      setSelected(''); setPlan(null); setConfirmed(false);
+      setNotice(`${removed.hostname} — ${removed.address} removed.`);
+      try {
+        const data = await provisioning.targets();
+        setTargets(data.targets);
+      } catch {
+        setError('Target removed, but the list could not be refreshed. Reload the page.');
+      }
+    } catch (error) {
+      setError(error instanceof ApiFailure && error.code
+        ? `${error.code}: target was not removed.`
+        : 'Target was not removed. Check server authorization and try again.');
+    } finally { setBusy(false); }
+  }
   async function inspect() {
-    setBusy(true); setError(''); setPlan(null); setConfirmed(false);
+    setBusy(true); setError(''); setNotice(''); setPlan(null); setConfirmed(false);
     try { setPlan(await provisioning.preflight(selected)); }
     catch { setError('Preflight rejected or unavailable. Ask the operator to check target authorization, SSH trust, non-interactive sudo privileges, OS and existing identity before running preflight again.'); }
     finally { setBusy(false); }
@@ -153,7 +175,7 @@ export default function AutomaticSetup() {
   function clearReference(unavailable = false) {
     try { sessionStorage.removeItem('nimbusops.setup.job.v1'); sessionStorage.removeItem(intentStorage); }
     catch { setError('Unable to clear local storage.'); return; }
-    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false);
+    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false); setNotice('');
     setError(unavailable ? 'Only the local reference was cleared; the job was not cancelled. Reconcile the prior installation before trying that target again.' : '');
   }
   const hostId = job && 'host_id' in job && typeof job.host_id === 'string' ? job.host_id.trim() : '';
@@ -162,14 +184,16 @@ export default function AutomaticSetup() {
     <p>Only operator-authorized Ubuntu 24.04 amd64 targets are available. SSH credentials and host keys are configured securely on the server, never entered in this browser.</p>
     {loaded && targets.length === 0 && <p>No authorized targets yet. Add one below, or use Manual Bootstrap.</p>}
     {error && <p role="alert">{error}</p>}
+    {notice && <p aria-live="polite">{notice}</p>}
     {!jobId && !intent && <TargetRegistration onRegistered={target => setTargets(current => [...current, target])} />}
     {intent && !jobId && <div><p>Confirmation reference: {intent.key}. Installation may already be running.</p>
       <Button disabled={busy} onClick={recover}>Recover same confirmation</Button>
       {rejected && <Button disabled={busy} onClick={() => clearReference()}>Clear rejected confirmation</Button>}</div>}
     {!jobId && !intent && <>
-      <label>Authorized target<select value={selected} disabled={busy} onChange={e => {setSelected(e.target.value); setPlan(null); setConfirmed(false);}}>
+      <label>Authorized target<select value={selected} disabled={busy} onChange={e => {setSelected(e.target.value); setPlan(null); setConfirmed(false); setNotice('');}}>
         <option value="">Select target</option>{targets.map(t => <option key={t.id} value={t.id}>{t.hostname} — {t.address}</option>)}
       </select></label>
+      <Button variant="secondary" disabled={!selected || busy} onClick={removeSelected}>Remove selected target</Button>
       <Button disabled={!selected || busy} onClick={inspect}>Read-only preflight</Button>
       {plan && <div className="space-y-3">
         <h3>Review target and proposed changes</h3>

@@ -333,6 +333,18 @@ def test_ssh_disables_ambient_config_and_requires_pinned_host_key():
     assert argv[1:3] == ["-F", "none"]
 
 
+def test_ssh_argv_accepts_windows_absolute_credential_paths():
+    target = Target(
+        "test", "192.0.2.10", "installer", "new-vm",
+        r"C:\Users\user\.ssh\ssh-davidlab-azure.pem",
+        r"C:\Users\user\.ssh\known_hosts",
+        "a" * 32,
+    )
+    argv = ssh_argv(target)
+    assert argv[argv.index("-i") + 1] == r"C:\Users\user\.ssh\ssh-davidlab-azure.pem"
+    assert "UserKnownHostsFile=" + r"C:\Users\user\.ssh\known_hosts" in argv
+
+
 @pytest.mark.parametrize(
     "output",
     [
@@ -501,7 +513,7 @@ def test_preflight_sends_exact_lf_bytes_to_ssh(monkeypatch):
 
 
 def test_privileged_runner_constrains_sudo_to_the_helper(monkeypatch):
-    """A narrow root-owned rehearsal runner must not alter the default path."""
+    """A target-owned narrow runner must constrain both preflight and install."""
     import shlex
     from types import SimpleNamespace
 
@@ -509,9 +521,10 @@ def test_privileged_runner_constrains_sudo_to_the_helper(monkeypatch):
 
     target = Target(
         "test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32,
-        instance="demo",
+        instance="demo", privileged_runner="/usr/local/sbin/nimbusops-p0",
     )
-    assert "sudo -n test -e /var/lib/nimbusops-agent-demo/agent.json" in preflight_script(target)
+    script = preflight_script(target)
+    assert "sudo -n /usr/local/sbin/nimbusops-p0 test -e /var/lib/nimbusops-agent-demo/agent.json" in script
 
     captured = {}
 
@@ -520,21 +533,30 @@ def test_privileged_runner_constrains_sudo_to_the_helper(monkeypatch):
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr("backend.app.provisioning.ssh._run_install", run)
-    monkeypatch.setenv("NIMBUSOPS_PRIVILEGED_RUNNER", "/usr/local/sbin/nimbusops-p0")
-    script = preflight_script(target)
-    assert "sudo -n /usr/local/sbin/nimbusops-p0 test -e /var/lib/nimbusops-agent-demo/agent.json" in script
-
     install(target, "https://127.0.0.1:28443", "ephemeral")
     command = shlex.split(captured["command"])
     assert command[:5] == ["sudo", "-n", "/usr/local/sbin/nimbusops-p0", "bash", "-c"]
     assert "ephemeral" not in command
 
 
-def test_privileged_runner_rejects_unsafe_values(monkeypatch):
+def test_privileged_runner_is_not_global(monkeypatch):
+    """A demo runner must not be injected into another target's preflight."""
     from backend.app.provisioning.ssh import Target, preflight_script
 
-    target = Target("test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32)
+    monkeypatch.setenv("NIMBUSOPS_PRIVILEGED_RUNNER", "/usr/local/sbin/nimbusops-p0")
+    target = Target(
+        "test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32,
+        instance="demo",
+    )
+    assert "sudo -n test -e /var/lib/nimbusops-agent-demo/agent.json" in preflight_script(target)
+
+
+def test_privileged_runner_rejects_unsafe_values():
+    from backend.app.provisioning.ssh import Target
+
     for value in ("sudo -n", "/tmp/helper;id", "/tmp/helper arg", "//helper", "relative"):
-        monkeypatch.setenv("NIMBUSOPS_PRIVILEGED_RUNNER", value)
         with pytest.raises(ValueError, match="PRIVILEGED_RUNNER"):
-            preflight_script(target)
+            Target(
+                "test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32,
+                privileged_runner=value,
+            )

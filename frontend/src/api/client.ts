@@ -109,7 +109,16 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
         if (body.error.message) message = body.error.message;
         if (body.error.code) code = body.error.code;
       } else if ("detail" in body) {
-        message = `Validation failed (${resp.status})`;
+        // FastAPI HTTPException(detail="STABLE_CODE") is the provisioning
+        // contract; expose it so UI guidance can map cause to next action.
+        // FastAPI validation errors use an array detail and stay generic.
+        const detail = (body as { detail?: unknown }).detail;
+        if (typeof detail === "string" && /^[A-Z][A-Z0-9_]{3,}$/.test(detail)) {
+          code = detail;
+          message = detail;
+        } else {
+          message = `Validation failed (${resp.status})`;
+        }
       }
     } catch {
       // Non-JSON error body; keep generic message.

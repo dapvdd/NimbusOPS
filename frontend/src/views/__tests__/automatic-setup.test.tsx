@@ -219,6 +219,37 @@ it('requires target review and explicit approval before dispatch', async () => {
   expect(await screen.findByText(/fresh heartbeat and telemetry verified/i)).toBeInTheDocument();
 });
 
+it('removes the selected target only after confirmation and refreshes the dropdown', async () => {
+  const { provisioning } = await import('../../api/provisioning');
+  const demo = {id: 'demo', hostname: 'ubuntuserver', address: '192.168.56.107'};
+  const wrong = {id: 'wrong', hostname: 'NimbusOps', address: '100.68.199.76'};
+  vi.spyOn(provisioning, 'targets')
+    .mockResolvedValueOnce({targets: [demo, wrong]})
+    .mockResolvedValueOnce({targets: [demo]});
+  const remove = vi.spyOn(provisioning, 'removeTarget').mockResolvedValue(wrong);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<AutomaticSetup />);
+  fireEvent.change(await screen.findByLabelText('Authorized target'), {target: {value: 'wrong'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Remove selected target'}));
+  expect(await screen.findByText(/NimbusOps — 100\.68\.199\.76 removed/i)).toBeInTheDocument();
+  expect(remove).toHaveBeenCalledWith('wrong');
+  expect(screen.queryByRole('option', {name: /NimbusOps/})).not.toBeInTheDocument();
+});
+
+it('does not remove a target when confirmation is declined', async () => {
+  const { provisioning } = await import('../../api/provisioning');
+  vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: [{id: 'wrong', hostname: 'NimbusOps', address: '100.68.199.76'}]});
+  const remove = vi.spyOn(provisioning, 'removeTarget').mockResolvedValue({id: 'wrong', hostname: 'NimbusOps', address: '100.68.199.76'});
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(<AutomaticSetup />);
+  const button = await screen.findByRole('button', {name: 'Remove selected target'});
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Authorized target'), {target: {value: 'wrong'}});
+  expect(button).not.toBeDisabled();
+  fireEvent.click(button);
+  expect(remove).not.toHaveBeenCalled();
+});
+
 it('persists intent before dispatch and reuses its key after a lost response', async () => {
   const { provisioning } = await import('../../api/provisioning');
   vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: [{id: 'target', hostname: 'new-vm', address: '192.0.2.1'}]});
