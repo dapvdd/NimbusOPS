@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               end
               className={({ isActive }) =>
                 `px-3 py-1.5 rounded-md transition-colors ${
-                  isActive ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100 hover:bg-ink-800"
+                  isActive ? "bg-sky-100 text-sky-700" : "text-ink-300 hover:text-ink-100 hover:bg-sky-50"
                 }`
               }
             >
@@ -87,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               to="/applications"
               className={({ isActive }) =>
                 `px-3 py-1.5 rounded-md transition-colors ${
-                  isActive ? "bg-ink-700 text-ink-100" : "text-ink-300 hover:text-ink-100 hover:bg-ink-800"
+                  isActive ? "bg-sky-100 text-sky-700" : "text-ink-300 hover:text-ink-100 hover:bg-sky-50"
                 }`
               }
             >

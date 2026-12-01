@@ -24,7 +24,7 @@ export default defineConfig({
   plugins: [react(), prepScriptDownload()],
   server: {
     port: 5173,
-    allowedHosts: ["localhost", "127.0.0.1", "twice-threatened-post-spoke.trycloudflare.com"],
+    allowedHosts: ["localhost", "127.0.0.1", "twice-threatened-post-spoke.trycloudflare.com", ".trycloudflare.com"],
     proxy: {
       "/api": {
         target: proxyTarget,

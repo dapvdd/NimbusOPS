@@ -34,7 +34,7 @@ export default function HostDocker({ host, onChanged }: { host: Host; onChanged:
     catch (e) { setError(e instanceof Error ? e.message : "Authorization update failed"); }
     finally { setBusy(false); }
   };
-  return <section className="space-y-3 rounded-lg border border-ink-700 bg-ink-850 p-4" aria-label="Host Docker">
+  return <section className="space-y-3 rounded-lg border border-border-strong bg-white/90 p-4" aria-label="Host Docker">
     <h2 className="font-medium">Docker · {host.hostname}</h2>
     <p className="font-mono text-xs">Target host: {host.id}</p>
     <p>{host.docker_enabled ? "Docker operations enabled" : "Docker operations disabled"}</p>
