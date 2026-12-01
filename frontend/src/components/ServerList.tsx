@@ -59,7 +59,7 @@ export function ServerList() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filter…"
-          className="mt-2 w-full rounded-md border border-ink-700 bg-ink-900 px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-500"
+          className="mt-2 w-full rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-400"
         />
       </label>
       <ul className="mt-3 space-y-1">
@@ -67,10 +67,10 @@ export function ServerList() {
           <li key={item.id}>
             <Link
               to={`/servers/${item.id}`}
-              className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs ${
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
                 selectedId === item.id
-                  ? "bg-ink-700 text-ink-100"
-                  : "text-ink-300 hover:bg-ink-800"
+                  ? "bg-sky-100 text-sky-700 font-medium"
+                  : "text-ink-300 hover:bg-sky-50"
               }`}
             >
               <span
@@ -81,19 +81,19 @@ export function ServerList() {
                     : item.status === "STALE"
                       ? "bg-signal-warn"
                       : item.status === "REVOKED"
-                        ? "bg-purple-400"
+                        ? "bg-purple-500"
                         : "bg-signal-bad"
                 }`}
               />
               <span className="truncate">{item.name}</span>
-              <span className="ml-auto shrink-0 rounded border border-ink-600 px-1 py-0.5 text-[9px] uppercase tracking-wide text-ink-400">
+              <span className="ml-auto shrink-0 rounded-full border border-sky-200 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-ink-400">
                 {item.environment}
               </span>
             </Link>
           </li>
         ))}
         {filtered.length === 0 && (
-          <li className="px-3 py-2 text-xs text-ink-500">No servers match.</li>
+          <li className="px-3 py-2 text-xs text-ink-400">No servers match.</li>
         )}
       </ul>
     </div>

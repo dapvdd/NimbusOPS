@@ -69,8 +69,8 @@ export default function Activity({ hostId }: { hostId?: string }) {
             onClick={() => setStatusFilter(s)}
             className={`rounded-full border px-3 py-1 text-xs ${
               statusFilter === s
-                ? "border-signal-info bg-signal-info/10 text-signal-info"
-                : "border-ink-600 text-ink-300"
+                ? "border-sky-500 bg-sky-50 text-sky-700"
+                : "border-sky-200 text-ink-300"
             }`}
           >
             {s}
@@ -87,7 +87,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
         <div role="alert" className="text-signal-bad">
           <p>{error}</p>
           <button
-            className="mt-2 rounded-lg border border-ink-600 px-3 py-1 text-sm"
+            className="mt-2 rounded-lg border border-border-strong bg-white px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
             onClick={() => load(0)}
           >
             Retry
@@ -96,7 +96,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
       )}
       {!loading && !error && !ops.length && <p>No operations recorded for this filter.</p>}
       {ops.map((o) => (
-        <article key={o.id} className="rounded-lg border border-ink-700 bg-ink-850 p-4">
+        <article key={o.id} className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
           <h2 className="font-mono text-sm">{o.id}</h2>
           <p className="mt-2 font-mono text-sm">
             {o.op_type} ·{" "}
@@ -105,7 +105,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
                 o.status === "FAILED"
                   ? "text-signal-bad"
                   : o.status === "SUCCEEDED"
-                    ? "text-signal-good"
+                    ? "text-emerald-600"
                     : "text-ink-300"
               }
             >
@@ -122,7 +122,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
       ))}
       {!loading && !error && ops.length < total && (
         <button
-          className="rounded-lg border border-ink-600 px-3 py-1 text-sm"
+          className="rounded-lg border border-border-strong bg-white px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
           disabled={loadingMore}
           onClick={() => load(ops.length)}
         >

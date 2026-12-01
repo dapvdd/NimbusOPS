@@ -77,7 +77,7 @@ export default function Servers() {
       <label className="block text-sm">
         <span className="text-ink-200">Search servers</span>
         <input
-          className="mt-2 block w-full rounded-lg border border-ink-600 bg-ink-900 p-3 text-ink-100 placeholder-ink-500 focus:border-signal-info focus:outline-none"
+          className="mt-2 block w-full rounded-lg border border-sky-200 bg-white p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by server name…"
@@ -95,7 +95,7 @@ export default function Servers() {
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               filter === v
                 ? "border-signal-info bg-signal-info/10 text-signal-info"
-                : "border-ink-700 bg-surface-2 text-ink-300 hover:border-ink-600 hover:text-ink-200"
+                : "border-sky-200 bg-white text-ink-300 hover:border-sky-300 hover:text-ink-200"
             }`}
           >
             {v}
@@ -142,10 +142,10 @@ export default function Servers() {
               return (
                 <article
                   key={h.id}
-                  className={`rounded-xl border p-5 ${
+                  className={`rounded-2xl border p-5 shadow-sm ${
                     isRevoked
                       ? "border-signal-bad/40 bg-signal-bad/5"
-                      : "border-ink-700 bg-ink-850"
+                      : "border-sky-100 bg-white/90"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -161,12 +161,12 @@ export default function Servers() {
                   <p className="my-4 text-xs text-ink-300">
                     <span
                       className={`mr-2 rounded-full border px-2 py-0.5 ${
-                        isRevoked ? "border-signal-bad/40 text-signal-bad" : "border-ink-600"
+                        isRevoked ? "border-signal-bad/40 text-signal-bad" : "border-sky-200"
                       }`}
                     >
                       {isRevoked ? "REVOKED" : "ACTIVE"}
                     </span>
-                    <span className="mr-2 rounded-full border border-ink-600 px-2 py-0.5">
+                    <span className="mr-2 rounded-full border border-sky-200 px-2 py-0.5">
                       {hostEnv(h)}
                     </span>
                     REAL · {h.enrollment_status}
@@ -189,7 +189,7 @@ export default function Servers() {
                   </div>
 
                   {admin && (
-                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-ink-800">
+                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-sky-100">
                       {isRevoked ? (
                         <Link
                           to={`/servers/${h.id}`}
@@ -217,7 +217,7 @@ export default function Servers() {
             {filteredAwaiting.map((t) => (
               <article
                 key={t.id}
-                className="rounded-xl border border-dashed border-ink-700 bg-surface-1/50 p-5"
+                className="rounded-2xl border border-dashed border-sky-300 bg-white/60 p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-semibold text-lg text-ink-200">
@@ -231,7 +231,7 @@ export default function Servers() {
                 <p className="my-4 text-xs text-ink-400">
                   Bootstrap token issued · Expires in {countdownLabel(t.expires_at)}
                 </p>
-                <div className="rounded-lg border border-ink-800 bg-ink-900/60 p-3 text-xs text-ink-300">
+                <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-xs text-ink-300">
                   Not enrolled yet. Run the onboarding commands on the host to complete registration.
                 </div>
               </article>
@@ -290,7 +290,7 @@ function UnregisterDialog({
   return (
     <section
       aria-label={`Unregister ${host.name}`}
-      className="rounded-xl border border-signal-bad p-6 bg-surface-2"
+      className="rounded-2xl border border-signal-bad p-6 bg-surface-2 shadow-cloud-lg"
     >
       <h2 className="text-xl font-semibold text-ink-50">Unregister {host.name}?</h2>
       <ul className="my-3 list-disc pl-5 text-sm text-ink-300 space-y-1">
@@ -301,7 +301,7 @@ function UnregisterDialog({
       <label className="block text-sm text-ink-200">
         Type the host id <span className="font-mono text-signal-bad">{host.id}</span> to confirm
         <input
-          className="mt-2 block w-full max-w-sm rounded border border-ink-600 bg-ink-900 p-2 font-mono text-ink-100"
+          className="mt-2 block w-full max-w-sm rounded-lg border border-sky-200 bg-white p-2 font-mono text-ink-100"
           value={confirmText}
           onChange={(e) => setConfirmText(e.target.value)}
         />
@@ -311,7 +311,7 @@ function UnregisterDialog({
         <button
           type="button"
           disabled={!enabled || busy}
-          className="rounded bg-signal-bad px-4 py-2 text-ink-950 font-semibold disabled:opacity-50"
+          className="rounded-lg bg-signal-bad px-4 py-2 text-white font-semibold shadow-sm disabled:opacity-50"
           onClick={() => void submit()}
         >
           Unregister

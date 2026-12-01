@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { api } from "../api/client";
 import type { HealthResponse } from "../api/types";
 import { formatUtcTime } from "../lib/format";
+import { NimbusMark, CloudBackdrop } from "./CloudMotif";
 import { Sidebar } from "./Sidebar";
 import { useSession } from '../auth/Session';
 
@@ -23,7 +24,7 @@ function HealthDot({ state }: { state: ConnState }) {
   if (state === "down") {
     return <span className="inline-block h-2 w-2 rounded-full bg-signal-bad" aria-label="API unreachable" />;
   }
-  return <span className="inline-block h-2 w-2 rounded-full bg-ink-400 animate-pulse" aria-label="Checking API" />;
+  return <span className="inline-block h-2 w-2 rounded-full bg-sky-400 animate-pulse" aria-label="Checking API" />;
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -60,14 +61,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="console-layout">
       <Sidebar />
       <div className="min-w-0 flex min-h-screen flex-col">
-      <header className="border-b border-ink-700 bg-ink-900/80 backdrop-blur sticky top-0 z-10">
+      <CloudBackdrop />
+      <header className="relative z-10 border-b border-sky-100 bg-white/85 backdrop-blur sticky top-0 shadow-[0_2px_12px_rgba(14,165,233,0.06)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-14 flex items-center gap-6">
           <NavLink to="/" className="flex items-center gap-2.5 shrink-0">
-            <span className="grid h-7 w-7 place-items-center rounded bg-signal-info/15 text-signal-info font-bold text-sm">
-              N
-            </span>
-            <span className="font-semibold tracking-tight text-ink-100">NimbusOps</span>
-            <span className="hidden sm:inline text-[11px] uppercase tracking-widest text-ink-400 border border-ink-600 rounded px-1.5 py-0.5">
+            <NimbusMark size={28} />
+            <span className="font-semibold tracking-tight text-ink-50">NimbusOps</span>
+            <span className="hidden sm:inline text-[11px] uppercase tracking-widest text-sky-700 border border-sky-200 bg-sky-50 rounded-full px-2 py-0.5">
               RC2
             </span>
           </NavLink>
@@ -125,8 +125,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6">{children}</main>
-      <footer className="border-t border-ink-800 text-xs text-ink-400">
+      <main className="relative z-[1] flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6">{children}</main>
+      <footer className="relative z-[1] border-t border-sky-100 bg-white/70 text-xs text-ink-400 backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-10 flex items-center justify-between">
           <span>NimbusOps — infrastructure console</span>
           <span>Timestamps in UTC</span>

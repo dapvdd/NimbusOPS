@@ -15,7 +15,7 @@ export default function ServerDetail() {
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Server views" className="flex flex-wrap gap-2 border-b border-ink-700 pb-3">
+      <div role="tablist" aria-label="Server views" className="flex flex-wrap gap-2 border-b border-sky-100 pb-3">
         {["Overview", "Monitoring", "Deployments", "Activity"].map((t) => (
           <button
             key={t}

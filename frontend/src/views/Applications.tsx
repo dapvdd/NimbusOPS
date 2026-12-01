@@ -132,7 +132,7 @@ function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmitted
       )}
       {tracking.error && <p role="alert" className="text-signal-bad">{tracking.error}</p>}
       {tracking.persistenceError && <p role="alert" className="text-signal-bad">{tracking.persistenceError}</p>}
-      <button onClick={tracking.recheck} disabled={tracking.checking || !tracking.id} className="rounded-md border border-ink-600 px-3 py-1.5 disabled:opacity-40">
+      <button onClick={tracking.recheck} disabled={tracking.checking || !tracking.id} className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-ink-100 hover:bg-sky-50 disabled:opacity-40">
         {tracking.checking ? "Checking operation…" : "Recheck operation (read-only)"}
       </button>
     </div>
@@ -180,9 +180,9 @@ function AppStateBadge({ app }: { app: ManagedApp }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
       <OperationBadge app={app} />
-      <span className="text-ink-500">·</span>
+      <span className="text-ink-400">·</span>
       <span className="text-ink-300">Container: {container}</span>
-      <span className="text-ink-500">·</span>
+      <span className="text-ink-400">·</span>
       <span className="text-ink-300">
         Last HTTP probe: {app.http_ok === true ? "Passed" : app.http_ok === false ? "Failed" : "No result"}
         {typeof app.http_ok === "boolean" ? " (probe time unavailable)" : ""}
@@ -217,7 +217,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   };
 
   return (
-    <div className="rounded-lg border border-ink-700 bg-ink-850 p-4" data-testid="app-row">
+    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm" data-testid="app-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-sm text-ink-100">{app.container_name}</p>
@@ -245,7 +245,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
           {app.app_url}
         </a>
         {app.reported_at && (
-          <span className="text-ink-500">reported {formatUtcTime(app.reported_at)}</span>
+          <span className="text-ink-400">reported {formatUtcTime(app.reported_at)}</span>
         )}
       </div>
 
@@ -260,14 +260,14 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
             <button
               onClick={() => act("start")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state === "RUNNING"}
-              className="rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs text-ink-100 hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy === "start" ? "Starting…" : "Start"}
             </button>
             <button
               onClick={() => act("stop")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state !== "RUNNING"}
-              className="rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs text-ink-100 hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy === "stop" ? "Stopping…" : "Stop"}
             </button>
@@ -275,7 +275,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
         )}
         <button
           onClick={onAction}
-          className="rounded-md border border-ink-600 bg-transparent px-3 py-1.5 text-xs text-ink-300 hover:bg-ink-800"
+          className="rounded-lg border border-border-strong bg-transparent px-3 py-1.5 text-xs text-ink-300 hover:bg-sky-50"
         >
           Refresh state
         </button>
@@ -363,7 +363,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
 
       {/* Deploy panel — ADMIN only; VIEWER never gets a disabled action. */}
       {admin && (
-      <section className="rounded-lg border border-ink-700 bg-ink-850 p-4">
+      <section className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
         <h2 className="text-sm font-medium text-ink-100">Deploy new application</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-xs text-ink-300">
@@ -372,7 +372,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               disabled={Boolean(selectedHostId)}
               value={hostId}
               onChange={(e) => setHostId(e.target.value)}
-              className="mt-1 block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-sm text-ink-100"
             >
               {hosts.length === 0 && <option value="">No hosts enrolled</option>}
               {hosts.map((h) => (
@@ -388,7 +388,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               value={templateKey}
               disabled={(templates?.templates.length ?? 0) <= 1}
               onChange={(e) => setTemplateKey(e.target.value)}
-              className="mt-1 block rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-sm text-ink-100"
             >
               {(templates?.templates ?? []).map((t) => (
                 <option key={t.key} value={t.key}>
@@ -400,13 +400,13 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
           <button
             onClick={deployAction}
             disabled={deploying || tracking.unresolved || !hostId || !templateKey || selectedHostRevoked}
-            className="rounded-md bg-signal-info px-4 py-1.5 text-sm font-medium text-ink-950 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-sky-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {deploying ? "Requesting…" : "Deploy"}
           </button>
         </div>
         {selectedHostRevoked ? (
-          <p className="mt-2 text-xs text-purple-300">
+          <p className="mt-2 text-xs text-purple-600">
             Credential revoked — re-enroll required from the host page before any deployment can run.
           </p>
         ) : (
@@ -420,7 +420,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
         <AdmissionNotice tracking={tracking} />
 
         {activeOp && (
-          <div className="mt-3 rounded-md border border-ink-600 bg-ink-900 p-3" data-testid="operation-panel">
+          <div className="mt-3 rounded-xl border border-slate-700 bg-surface-0 p-3 text-slate-100" data-testid="operation-panel">
             <p className="text-xs text-ink-300">
               Operation <span className="font-mono">{activeOp.id.slice(0, 8)}</span> — {activeOp.op_type}
             </p>

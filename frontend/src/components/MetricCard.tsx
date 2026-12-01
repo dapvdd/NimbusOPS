@@ -17,7 +17,7 @@ export function MetricCard({ label, percent, usedBytes, totalBytes, hint }: Prop
     !hasData || percent < 60 ? "bg-signal-info" : percent < 85 ? "bg-signal-warn" : "bg-signal-bad";
 
   return (
-    <div className="rounded-lg border border-ink-700 bg-ink-850 p-4" data-testid="metric-card">
+    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm" data-testid="metric-card">
       <div className="flex items-baseline justify-between">
         <span className="text-xs uppercase tracking-wider text-ink-300">{label}</span>
         {hint && <span className="text-[11px] text-ink-400">{hint}</span>}
@@ -32,11 +32,11 @@ export function MetricCard({ label, percent, usedBytes, totalBytes, hint }: Prop
           </span>
         ) : null}
       </div>
-      <div className="mt-3 h-1.5 rounded bg-ink-700 overflow-hidden">
+      <div className="mt-3 h-1.5 rounded bg-sky-100 overflow-hidden">
         {hasData ? (
           <div className={`h-full rounded ${barColor} transition-all`} style={{ width: `${barPct}%` }} />
         ) : (
-          <div className="h-full w-full bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(255,255,255,0.06)_4px,rgba(255,255,255,0.06)_8px)]" />
+          <div className="h-full w-full bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(2,132,199,0.10)_4px,rgba(2,132,199,0.10)_8px)]" />
         )}
       </div>
       {!hasData && <div className="mt-2 text-[11px] text-ink-400">No telemetry received</div>}

@@ -9,10 +9,10 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const VARIANTS = {
-  primary: "bg-signal-info text-ink-950 font-semibold hover:bg-blue-400 border border-signal-info",
-  secondary: "bg-surface-3 text-ink-100 hover:bg-ink-700 border border-border-strong",
-  danger: "bg-signal-bad text-ink-950 font-semibold hover:bg-red-400 border border-signal-bad",
-  ghost: "bg-transparent text-ink-200 hover:text-ink-100 hover:bg-surface-3 border border-transparent",
+  primary: "bg-sky-600 text-white font-semibold hover:bg-sky-700 border border-sky-600 focus-visible:outline-sky-500",
+  secondary: "bg-white text-ink-100 hover:bg-sky-50 border border-border-strong",
+  danger: "bg-signal-bad text-white font-semibold hover:bg-red-500 border border-signal-bad",
+  ghost: "bg-transparent text-ink-200 hover:text-ink-100 hover:bg-sky-50 border border-transparent",
 };
 
 const SIZES = {
@@ -42,7 +42,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       disabled={isDisabled}
       aria-busy={loading ? "true" : undefined}
       title={disabledReason || props.title}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info disabled:opacity-50 disabled:cursor-not-allowed ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-50 disabled:cursor-not-allowed ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...props}
     >
       {loading ? (

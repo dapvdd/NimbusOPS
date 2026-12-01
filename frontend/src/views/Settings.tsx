@@ -101,7 +101,7 @@ export default function Settings() {
         <p className="text-sm text-ink-400">Your account, control-plane health, and deployment reference.</p>
       </div>
 
-      <section aria-labelledby="account-title" className="space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4">
+      <section aria-labelledby="account-title" className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
         <h2 id="account-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
           Account
         </h2>
@@ -132,7 +132,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4">
+      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 id="control-plane-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
             Control plane
@@ -178,7 +178,7 @@ export default function Settings() {
         ) : !loading && !error && readiness?.ready && health?.status === "ok" ? (
           <div
             data-testid="readiness-ok"
-            className="space-y-2 rounded-lg border border-signal-good/40 bg-signal-good/10 p-4 text-sm text-signal-good"
+            className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
           >
             <p className="font-semibold">Control plane ready</p>
             <p className="text-xs text-ink-300">
@@ -196,14 +196,14 @@ export default function Settings() {
           <Fact label="Last check" value={checkedAt ? formatUtcTime(checkedAt) : "never"} />
         </dl>
         {health?.server_time && (
-          <p className="text-[11px] text-ink-500">Server time {formatUtcTime(health.server_time)}</p>
+          <p className="text-[11px] text-ink-400">Server time {formatUtcTime(health.server_time)}</p>
         )}
       </section>
 
       <section
         data-testid="deployment-reference"
         aria-labelledby="deployment-title"
-        className="space-y-4 rounded-lg border border-ink-700 bg-ink-850 p-4"
+        className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm"
       >
         <h2 id="deployment-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
           Deployment reference
@@ -223,7 +223,7 @@ export default function Settings() {
 
         <div className="space-y-2">
           <p className="text-xs font-medium text-ink-300">Environment contract</p>
-          <pre className="overflow-x-auto rounded-lg border border-ink-700 bg-ink-900/60 p-3 font-mono text-xs text-ink-200">
+          <pre className="overflow-x-auto rounded-xl border border-slate-700 bg-surface-0 p-3 font-mono text-xs text-slate-100">
             {ENVIRONMENT_CONTRACT}
           </pre>
           <p className="text-[11px] text-ink-400">
@@ -237,7 +237,7 @@ export default function Settings() {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-ink-700 bg-ink-900/40 p-3">
+    <div className="rounded-xl border border-sky-100 bg-white/70 p-3">
       <dt className="text-[11px] uppercase tracking-wider text-ink-400">{label}</dt>
       <dd className="mt-1 truncate font-mono text-ink-100" title={value}>
         {value}

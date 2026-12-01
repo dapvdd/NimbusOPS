@@ -239,7 +239,7 @@ export function ManualOnboarding() {
       </header>
 
       {/* Wizard Progress Bar */}
-      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-ink-800 pb-4 text-xs font-medium">
+      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-sky-100 pb-4 text-xs font-medium">
         {[
           { key: "host", label: "1. Host" },
           { key: "mode", label: "2. Mode" },
@@ -261,17 +261,17 @@ export function ManualOnboarding() {
                 isActive
                   ? "text-signal-info"
                   : isDone
-                  ? "text-ink-200"
-                  : "text-ink-500"
+                  ? "text-sky-700"
+                  : "text-ink-400"
               }`}
             >
               <span
                 className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
                   isActive
-                    ? "bg-signal-info text-ink-950 font-bold"
+                    ? "bg-sky-600 text-white font-bold shadow-sm"
                     : isDone
-                    ? "bg-ink-700 text-ink-100"
-                    : "bg-ink-850 text-ink-500"
+                    ? "bg-sky-100 text-sky-700"
+                    : "bg-sky-50 text-ink-400"
                 }`}
               >
                 {idx + 1}
@@ -306,13 +306,13 @@ export function ManualOnboarding() {
                   setFleetCheckError(null);
                 }}
                 placeholder="e.g. edge-router-01"
-                className="w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-ink-100 focus:border-signal-info focus:outline-none"
+                className="w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-ink-100 focus:border-sky-400 focus:outline-none"
                 autoFocus
               />
             </Field>
 
             <Field id="ca-bundle" label="Private CA bundle path (optional)" hint="Target-local, root-controlled PEM file. Leave empty for default public CA trust. Supported by the verified telemetry-only installer.">
-              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-ink-100" />
+              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-ink-100" />
             </Field>
             {!validCaBundle && <InlineAlert variant="bad" title="Invalid CA path">Use an absolute path without spaces, shell characters or parent traversal.</InlineAlert>}
 
@@ -382,14 +382,14 @@ export function ManualOnboarding() {
             <label
               className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
                 mode === "telemetry-only"
-                  ? "border-signal-info bg-signal-info/10"
-                  : "border-ink-700 bg-ink-900 hover:border-ink-600"
+                  ? "border-sky-500 bg-sky-50 shadow-sm"
+                  : "border-sky-200 bg-white hover:border-sky-300"
               }`}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-ink-100">Telemetry only</span>
-                  <span className="rounded bg-signal-info/20 px-1.5 py-0.5 text-[10px] font-medium text-signal-info">
+                  <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-700">
                     Recommended
                   </span>
                 </div>
@@ -410,8 +410,8 @@ export function ManualOnboarding() {
             <label
               className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
                 mode === "executor"
-                  ? "border-signal-info bg-signal-info/10"
-                  : "border-ink-700 bg-ink-900 hover:border-ink-600"
+                  ? "border-sky-500 bg-sky-50 shadow-sm"
+                  : "border-sky-200 bg-white hover:border-sky-300"
               }`}
             >
               <div className="space-y-2">
@@ -620,26 +620,26 @@ export function ManualOnboarding() {
             </InlineAlert>
           )}
 
-          <div className="rounded-lg border border-ink-800 bg-ink-900 p-4 space-y-3">
+          <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">1. Bootstrap token issued</span>
-              <span className="text-signal-good font-semibold">Done</span>
+              <span className="text-emerald-600 font-semibold">Done</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">2. Token consumed by agent</span>
-              <span className={tokenConsumed ? "text-signal-good font-semibold" : "text-ink-400"}>
+              <span className={tokenConsumed ? "text-emerald-600 font-semibold" : "text-ink-400"}>
                 {verificationError ? "Unknown" : tokenConsumed ? "Consumed" : tokenExpired ? "Expired" : "Waiting for agent…"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">3. Host registered in fleet</span>
-              <span className={hostRecord ? "text-signal-good font-semibold" : "text-ink-400"}>
+              <span className={hostRecord ? "text-emerald-600 font-semibold" : "text-ink-400"}>
                 {verificationError ? "Unknown" : hostRecord ? "Registered" : "Waiting…"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">4. Telemetry heartbeat</span>
-              <span className={onboardingReady ? "text-signal-good font-semibold" : "text-ink-400"}>
+              <span className={onboardingReady ? "text-emerald-600 font-semibold" : "text-ink-400"}>
                 {verificationError ? "Unknown" : onboardingReady ? "Active" : "Awaiting fresh heartbeat and telemetry…"}
               </span>
             </div>
@@ -647,7 +647,7 @@ export function ManualOnboarding() {
 
           {!hostRecord && !tokenExpired && !verificationError && (
             <div className="flex items-center gap-3 text-xs text-ink-300">
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-ink-600 border-t-signal-info" />
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-sky-200 border-t-sky-500" />
               <span>Waiting for agent enrollment… Polling every 3 seconds.</span>
             </div>
           )}

@@ -22,7 +22,7 @@ export function Toast({
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center justify-between gap-3 rounded-xl border p-4 shadow-xl ${STYLES[type]} ${className}`}
+      className={`flex items-center justify-between gap-3 rounded-2xl border p-4 shadow-cloud ${STYLES[type]} ${className}`}
     >
       <div className="flex items-center gap-2 text-sm font-medium">
         <span>{message}</span>
@@ -33,7 +33,7 @@ export function Toast({
           aria-label="Dismiss notification"
           className="text-ink-400 hover:text-ink-100 p-1"
         >
-          ✕
+          ×
         </button>
       )}
     </div>

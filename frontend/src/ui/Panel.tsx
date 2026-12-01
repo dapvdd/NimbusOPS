@@ -17,7 +17,7 @@ export function Panel({
 }: PanelProps) {
   return (
     <section
-      className={`rounded-xl border border-border-subtle bg-surface-1 p-6 ${className}`}
+      className={`rounded-2xl border border-border-subtle bg-surface-1 p-6 shadow-sm ${className}`}
       {...props}
     >
       {(title || actions) && (

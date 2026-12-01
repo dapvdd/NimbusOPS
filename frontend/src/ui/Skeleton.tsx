@@ -8,7 +8,7 @@ export function Skeleton({ className = "", ...props }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded bg-ink-800 ${className}`}
+      className={`animate-pulse rounded bg-sky-100 ${className}`}
       {...props}
     />
   );

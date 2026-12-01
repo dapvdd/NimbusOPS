@@ -260,7 +260,7 @@ export default function Overview() {
         <CountCard label="Online" value={counts.online} accent="text-signal-ok" />
         <CountCard label="Stale" value={counts.stale} accent="text-signal-warn" />
         <CountCard label="Offline" value={counts.offline} accent="text-signal-bad" />
-        <CountCard label="Revoked" value={counts.revoked} accent="text-purple-300" />
+        <CountCard label="Revoked" value={counts.revoked} accent="text-purple-600" />
         <CountCard
           label="Awaiting"
           value={awaiting}
@@ -270,7 +270,7 @@ export default function Overview() {
       </div>
 
       {(lastUpdatedAt !== null || error) && (
-        <p className="text-xs text-ink-500" data-testid="refresh-status">
+        <p className="text-xs text-ink-400" data-testid="refresh-status">
           {error
             ? `Last refresh failed (${error.message}); showing data from the previous poll.`
             : lastUpdatedAt !== null
@@ -283,7 +283,7 @@ export default function Overview() {
         <div
           data-testid="all-clear"
           role="status"
-          className="rounded-lg border border-signal-good/40 bg-signal-good/10 p-4 text-sm text-signal-good"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700"
         >
           Current fleet checks passed — the control plane is healthy and no host needs attention. Provisioning outcomes are separate; inspect setup job history before assessing an installation.
         </div>
@@ -300,11 +300,11 @@ export default function Overview() {
         </div>
 
         {attention.length === 0 ? (
-          <div className="rounded-lg border border-ink-700 bg-ink-850 p-4 text-sm text-ink-400">
+          <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 text-sm text-ink-400 shadow-sm">
             Nothing needs attention right now.
           </div>
         ) : (
-          <ul data-testid="needs-attention" className="divide-y divide-ink-800 rounded-lg border border-ink-700 bg-ink-850">
+          <ul data-testid="needs-attention" className="divide-y divide-sky-100 rounded-2xl border border-sky-100 bg-white/90 shadow-sm">
             {attention.map((item) => (
               <li key={item.key} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -338,10 +338,10 @@ export default function Overview() {
             detail="Enroll a host agent to see telemetry here. See docs/DEVELOPMENT.md for the enrollment command."
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-ink-700 bg-ink-850">
+          <div className="overflow-x-auto rounded-2xl border border-sky-100 bg-white/90 shadow-sm">
             <table className="w-full min-w-[720px] text-sm" data-testid="fleet-table">
               <thead>
-                <tr className="border-b border-ink-700 text-left text-[11px] uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-sky-100 text-left text-[11px] uppercase tracking-wider text-ink-400">
                   <th className="px-4 py-2 font-medium">Host</th>
                   <th className="px-4 py-2 font-medium">Status</th>
                   <th className="px-4 py-2 font-medium">Telemetry</th>
@@ -363,7 +363,7 @@ export default function Overview() {
       <section
         data-testid="recent-operations"
         aria-labelledby="recent-operations-title"
-        className="space-y-3 rounded-lg border border-ink-700 bg-ink-850 p-4"
+        className="space-y-3 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm"
       >
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="recent-operations-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
@@ -381,7 +381,7 @@ export default function Overview() {
         ) : operations.length === 0 ? (
           <p className="text-sm text-ink-400">No operations recorded yet.</p>
         ) : (
-          <ul className="divide-y divide-ink-800">
+          <ul className="divide-y divide-sky-100">
             {operations.slice(0, 5).map((op) => (
               <li key={op.id} className="flex flex-wrap items-center gap-3 py-2 text-xs">
                 <span className="font-mono text-ink-400">{formatUtcTime(op.created_at)}</span>
@@ -425,7 +425,7 @@ function CountCard({
   hint?: string;
 }) {
   return (
-    <div className="rounded-lg border border-ink-700 bg-ink-850 p-4">
+    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
       <div className="text-xs uppercase tracking-wider text-ink-300">{label}</div>
       <div
         className={`mt-1 font-mono text-2xl font-semibold ${accent ?? "text-ink-100"}`}
@@ -445,19 +445,19 @@ function FleetRow({ host }: { host: Host }) {
   const lm = host.latest_metrics;
 
   return (
-    <tr className="border-b border-ink-800 last:border-0 align-top" data-testid="fleet-row">
+    <tr className="border-b border-sky-100 last:border-0 align-top" data-testid="fleet-row">
       <td className="px-4 py-3">
         <Link to={`/servers/${host.id}`} className="font-medium text-ink-100 hover:text-signal-info">
           {host.hostname}
         </Link>
-        <div className="mt-0.5 font-mono text-[11px] text-ink-500">{host.agent_version ?? "version unknown"}</div>
+        <div className="mt-0.5 font-mono text-[11px] text-ink-400">{host.agent_version ?? "version unknown"}</div>
       </td>
       <td className="px-4 py-3">
         <StatusBadge status={status} size="sm" />
       </td>
       <td className="px-4 py-3 text-xs">
         {status === "REVOKED" ? (
-          <span className="text-purple-300">Credential revoked — re-enroll required</span>
+          <span className="text-purple-600">Credential revoked — re-enroll required</span>
         ) : status === "STALE" ? (
           <span className="text-signal-warn">
             Telemetry is stale{age !== null ? ` · last seen ${formatAge(age)}` : ""}

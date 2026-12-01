@@ -17,7 +17,7 @@ export function Kpi({
   className = "",
 }: KpiProps) {
   return (
-    <div className={`rounded-xl border border-border-subtle bg-surface-2 p-4 ${className}`}>
+    <div className={`rounded-2xl border border-border-subtle bg-surface-2 p-4 shadow-sm ${className}`}>
       <p className="text-xs font-medium text-ink-400">{label}</p>
       <div className="mt-2 flex items-baseline gap-1">
         <span className="text-2xl font-semibold text-ink-100 tabular-nums font-mono">

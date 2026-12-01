@@ -111,9 +111,9 @@ export function ConfirmDialog({
       onKeyDown={handleKeyDown}
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg rounded-xl border border-ink-700 bg-surface-2 p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg">
         <h2 id="confirm-dialog-title" className="text-xl font-semibold text-ink-50">
           {title}
         </h2>
@@ -140,7 +140,7 @@ export function ConfirmDialog({
             <input
               id="confirm-typed-input"
               type="text"
-              className="block w-full rounded-lg border border-ink-600 bg-ink-900 p-2.5 font-mono text-sm text-ink-100 placeholder-ink-500 focus:border-signal-info focus:outline-none"
+              className="block w-full rounded-lg border border-sky-200 bg-white p-2.5 font-mono text-sm text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
               placeholder={expectedValue}
               value={typedValue}
               onChange={(e) => setTypedValue(e.target.value)}

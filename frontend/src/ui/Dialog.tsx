@@ -93,7 +93,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -105,7 +105,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
-        className={`w-full rounded-2xl border border-border-strong bg-surface-1 p-6 shadow-2xl focus:outline-none ${SIZES[size]}`}
+        className={`w-full rounded-2xl border border-border-strong bg-surface-1 p-6 shadow-cloud-lg focus:outline-none ${SIZES[size]}`}
       >
         <div className="mb-4">
           <h2 id={titleId} className="text-xl font-semibold text-ink-100">

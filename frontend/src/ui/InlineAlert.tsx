@@ -45,7 +45,7 @@ export function InlineAlert({
   return (
     <div
       role={style.role}
-      className={`flex items-start justify-between gap-3 rounded-lg border p-3.5 text-sm ${style.bg} ${className}`}
+      className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-sm ${style.bg} ${className}`}
     >
       <div className="space-y-1">
         {title && <p className="font-semibold">{title}</p>}

@@ -72,9 +72,9 @@ export function RotateCredentialDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="rotate-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg rounded-xl border border-ink-700 bg-surface-2 p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg space-y-4">
         <h2 id="rotate-dialog-title" className="text-xl font-semibold text-ink-50">
           Rotate Agent Credential
         </h2>
@@ -108,7 +108,7 @@ export function RotateCredentialDialog({
               value={issued.token}
             />
 
-            <div className="rounded-lg border border-ink-700 bg-ink-900/60 p-3 text-xs text-ink-300 space-y-1">
+            <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-xs text-ink-300 space-y-1">
               <p data-testid="grace-deadline" className="font-medium text-ink-200">
                 Grace ends {formatUtcTime(issued.graceUntil)} — update the agent before then.
               </p>
@@ -272,9 +272,9 @@ export function ReenrollDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="reenroll-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg rounded-xl border border-ink-700 bg-surface-2 p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg space-y-4">
         <h2 id="reenroll-dialog-title" className="text-xl font-semibold text-ink-50">
           Re-enroll Host {host.hostname}
         </h2>

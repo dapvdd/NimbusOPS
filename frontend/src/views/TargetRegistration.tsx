@@ -81,59 +81,59 @@ export default function TargetRegistration({onRegistered}: Props) {
 
     .registration-form {
       display: flex; flex-direction: column; gap: 16px;
-      background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #bae6fd;
       border-radius: 12px; padding: 24px;
     }
     .registration-intro { display: flex; flex-direction: column; gap: 6px; }
     .registration-intro h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
     .registration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-    .registration-field { display: flex; flex-direction: column; gap: 6px; width: 100%; color: #dbe6f3; font-size: 0.8125rem; font-weight: 500; }
+    .registration-field { display: flex; flex-direction: column; gap: 6px; width: 100%; color: #334155; font-size: 0.8125rem; font-weight: 500; }
     .registration-field input:not([type="checkbox"]),
     .registration-field select,
     section[aria-label="Automatic Setup"] > label:has(> select) select {
       box-sizing: border-box; width: 100%; padding: 10px 12px;
-      border: 1px solid #334155; border-radius: 8px; background: #0f172a;
-      color: #dbe6f3; font-size: 0.875rem; line-height: 1.25rem;
+      border: 1px solid #bae6fd; border-radius: 8px; background: #ffffff;
+      color: #1e293b; font-size: 0.875rem; line-height: 1.25rem;
     }
-    .registration-field input::placeholder { color: #64748b; }
+    .registration-field input::placeholder { color: #94a3b8; }
     .registration-field input:focus, .registration-field select:focus,
     section[aria-label="Automatic Setup"] > label:has(> select) select:focus {
-      outline: 2px solid #60a5fa; outline-offset: 2px; border-color: #60a5fa;
+      outline: 2px solid #38bdf8; outline-offset: 2px; border-color: #38bdf8;
     }
-    .registration-note { margin: 0; max-width: 72ch; color: #b7c8de; font-size: 0.8125rem; line-height: 1.6; }
+    .registration-note { margin: 0; max-width: 72ch; color: #475569; font-size: 0.8125rem; line-height: 1.6; }
     .registration-verification { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-top: 16px; }
     .registration-verification p {
-      flex: 1 1 320px; margin: 0; padding: 10px 12px; border: 1px solid #334155;
-      border-radius: 8px; background: #0f172a; color: #dbe6f3; font-size: 0.8125rem; line-height: 1.6;
+      flex: 1 1 320px; margin: 0; padding: 10px 12px; border: 1px solid #7dd3fc;
+      border-radius: 8px; background: #f0f9ff; color: #0c4a6e; font-size: 0.8125rem; line-height: 1.6;
     }
-    .registration-executor { margin-top: 12px; padding: 12px; border: 1px solid #1e293b; border-radius: 8px; background: rgba(15, 23, 42, 0.5); }
-    .registration-checkbox { display: flex; align-items: flex-start; gap: 10px; color: #dbe6f3; font-size: 0.8125rem; line-height: 1.5; cursor: pointer; }
-    .registration-checkbox input { margin-top: 2px; accent-color: #60a5fa; }
-    .registration-form details { border-top: 1px solid #1e293b; padding-top: 16px; }
-    .registration-form summary { cursor: pointer; color: #b7c8de; font-size: 0.875rem; font-weight: 600; }
+    .registration-executor { margin-top: 12px; padding: 12px; border: 1px solid #e0f2fe; border-radius: 8px; background: rgba(240, 249, 255, 0.8); }
+    .registration-checkbox { display: flex; align-items: flex-start; gap: 10px; color: #334155; font-size: 0.8125rem; line-height: 1.5; cursor: pointer; }
+    .registration-checkbox input { margin-top: 2px; accent-color: #0284c7; }
+    .registration-form details { border-top: 1px solid #e0f2fe; padding-top: 16px; }
+    .registration-form summary { cursor: pointer; color: #0369a1; font-size: 0.875rem; font-weight: 600; }
     .registration-prep-body {
       margin-top: 16px; padding: 16px 20px;
-      background: rgba(15, 23, 42, 0.5); border: 1px solid #1e293b;
+      background: rgba(240, 249, 255, 0.85); border: 1px solid #bae6fd;
       border-radius: 10px; display: flex; flex-direction: column; gap: 14px;
     }
     .registration-prep-body > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
     .registration-prep-body > div:first-child > code {
-      background: #020617; border: 1px solid #334155;
+      background: #0f172a; border: 1px solid #334155;
       padding: 8px 12px; border-radius: 6px; font-family: monospace;
-      color: #cbd5e1; font-size: 0.75rem;
+      color: #e2e8f0; font-size: 0.75rem;
     }
-    .registration-prep-body > p { margin: 0; color: #b7c8de; font-size: 0.875rem; line-height: 1.55; }
+    .registration-prep-body > p { margin: 0; color: #475569; font-size: 0.875rem; line-height: 1.55; }
     .registration-form details ol {
       display: flex; flex-direction: column; gap: 6px;
       margin: 0; padding-left: 20px; list-style-type: decimal;
-      color: #cbd5e1; font-size: 0.8125rem; line-height: 1.5;
+      color: #334155; font-size: 0.8125rem; line-height: 1.5;
     }
     .registration-prep-info {
       display: flex; flex-direction: column; gap: 8px;
-      padding-top: 12px; border-top: 1px solid #1e293b;
+      padding-top: 12px; border-top: 1px solid #e0f2fe;
       font-size: 0.875rem; line-height: 1.55;
     }
-    .registration-prep-info p { margin: 0; color: #b7c8de; }
+    .registration-prep-info p { margin: 0; color: #475569; }
     .registration-prep-info code { word-break: break-all; }
     .registration-form > button[type="submit"] {
       margin-top: 20px; width: auto; min-width: 180px;
@@ -144,14 +144,14 @@ export default function TargetRegistration({onRegistered}: Props) {
     section[aria-label="Automatic Setup"] > label:has(> select) {
       display: inline-flex; flex-direction: column; gap: 6px;
       width: 320px; max-width: 100%; margin: 20px 12px 20px 0; vertical-align: middle;
-      color: #dbe6f3; font-size: 0.8125rem; font-weight: 500;
+      color: #334155; font-size: 0.8125rem; font-weight: 500;
     }
     section[aria-label="Automatic Setup"] > label:has(> select) ~ button { margin: 20px 0; vertical-align: middle; }
     section[aria-label="Automatic Setup"] > label:has(> select) ~ button + button { margin-left: 12px; }
 
     section[aria-label="Setup job history"] {
       display: flex; flex-direction: column; gap: 12px;
-      background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #bae6fd;
       border-radius: 12px; padding: 24px;
     }
     section[aria-label="Setup job history"] > * { margin-top: 0 !important; }
@@ -159,9 +159,9 @@ export default function TargetRegistration({onRegistered}: Props) {
     section[aria-label="Setup job history"] ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
     section[aria-label="Setup job history"] ul > li {
       display: flex; flex-direction: column; gap: 6px; margin-top: 0 !important;
-      padding: 16px; border: 1px solid #1e293b; border-radius: 10px; background: #0f172a;
+      padding: 16px; border: 1px solid #e0f2fe; border-radius: 12px; background: #ffffff;
     }
-    section[aria-label="Setup job history"] ul > li p { margin: 0; color: #b7c8de; font-size: 0.8125rem; line-height: 1.6; }
+    section[aria-label="Setup job history"] ul > li p { margin: 0; color: #475569; font-size: 0.8125rem; line-height: 1.6; }
     section[aria-label="Setup job history"] ul > li button { align-self: flex-start; }
   `;
   return (
@@ -201,7 +201,7 @@ export default function TargetRegistration({onRegistered}: Props) {
         <summary>One-time target preparation</summary>
         <div className="registration-prep-body">
           <div className="flex flex-wrap items-center gap-3">
-            <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-surface-3 text-ink-100 hover:bg-ink-700 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
+            <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-white text-ink-100 hover:bg-sky-50 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
             <code className="text-xs text-ink-300">chmod +x nimbusops-prep.sh &amp;&amp; ./nimbusops-prep.sh</code>
           </div>
           <p>Run the downloaded script on the target VM (VirtualBox or Azure). It is read-only and prints the exact values for the fields above, in form order.</p>

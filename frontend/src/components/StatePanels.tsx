@@ -5,8 +5,8 @@ export { InlineAlert } from "../ui/InlineAlert";
 
 export function LoadingPanel({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="rounded-lg border border-ink-700 bg-ink-850 p-10 text-center" data-testid="loading-panel">
-      <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-ink-600 border-t-signal-info" />
+    <div className="rounded-2xl border border-sky-100 bg-white/90 p-10 text-center shadow-sm" data-testid="loading-panel">
+      <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-sky-200 border-t-sky-500" />
       <p className="mt-3 text-sm text-ink-300">{label}…</p>
     </div>
   );
@@ -14,7 +14,7 @@ export function LoadingPanel({ label = "Loading" }: { label?: string }) {
 
 export function EmptyPanel({ title, detail }: { title: string; detail?: string }) {
   return (
-    <div className="rounded-lg border border-dashed border-ink-600 bg-ink-900 p-10 text-center" data-testid="empty-panel">
+    <div className="rounded-2xl border border-dashed border-sky-300 bg-white/60 p-10 text-center" data-testid="empty-panel">
       <p className="text-sm font-medium text-ink-200">{title}</p>
       {detail && <p className="mt-1 text-xs text-ink-400">{detail}</p>}
     </div>
@@ -57,7 +57,7 @@ export function ErrorPanel({
         {onRetry && (
           <button
             onClick={onRetry}
-            className="rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs text-ink-100 hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-signal-info"
+            className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             Retry
           </button>
@@ -65,14 +65,14 @@ export function ErrorPanel({
         {displayAction?.to ? (
           <Link
             to={displayAction.to}
-            className="rounded-md border border-signal-info bg-signal-info/20 px-3 py-1.5 text-xs font-medium text-signal-info hover:bg-signal-info/30 focus-visible:outline-2 focus-visible:outline-signal-info"
+            className="rounded-lg border border-sky-600 bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700 focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             {displayAction.label}
           </Link>
         ) : displayAction && displayAction.kind !== "refetch" ? (
           <button
             type="button"
-            className="rounded-md border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs text-ink-100 hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-signal-info"
+            className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             {displayAction.label}
           </button>
