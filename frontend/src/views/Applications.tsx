@@ -128,7 +128,7 @@ function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmitted
       {tracking.pending && <p>Admission pending or unverified. Do not repeat the write.</p>}
       {tracking.id && <p>Request admitted — operation <span className="font-mono break-all">{tracking.id}</span></p>}
       {(tracking.error || !tracking.operation || tracking.operation.status === "UNKNOWN") && (
-        <p className="text-amber-400">Result is unverified. Do not repeat the write; inspect/recheck this operation first.</p>
+        <p className="text-amber-700">Result is unverified. Do not repeat the write; inspect/recheck this operation first.</p>
       )}
       {tracking.error && <p role="alert" className="text-signal-bad">{tracking.error}</p>}
       {tracking.persistenceError && <p role="alert" className="text-signal-bad">{tracking.persistenceError}</p>}
@@ -163,7 +163,7 @@ function OperationBadge({ app }: { app: ManagedApp }) {
   }
   if (op.status === "UNKNOWN") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-amber-400">
+      <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
         Unknown result
       </span>
@@ -251,7 +251,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
 
       {error && <p className="mt-2 text-xs text-signal-bad" role="alert">{error}</p>}
       <AdmissionNotice tracking={tracking} />
-      {deploymentTracking.unresolved && <p className="mt-2 text-xs text-amber-400">Deployment admission is unverified. Lifecycle writes are blocked; inspect the deployment operation first.</p>}
+      {deploymentTracking.unresolved && <p className="mt-2 text-xs text-amber-700">Deployment admission is unverified. Lifecycle writes are blocked; inspect the deployment operation first.</p>}
       {tracking.operation && <p className="mt-2 text-xs">Last checked operation: {tracking.operation.status}</p>}
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -411,7 +411,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
           </p>
         ) : (
           selectedHost && selectedHost.status !== "ONLINE" && (
-            <p className="mt-2 text-xs text-amber-400">
+            <p className="mt-2 text-xs text-amber-700">
               Host is {selectedHost.status}; the operation will run when the agent reconnects.
             </p>
           )
@@ -421,25 +421,25 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
 
         {activeOp && (
           <div className="mt-3 rounded-xl border border-slate-700 bg-surface-0 p-3 text-slate-100" data-testid="operation-panel">
-            <p className="text-xs text-ink-300">
+            <p className="text-xs text-slate-300">
               Operation <span className="font-mono">{activeOp.id.slice(0, 8)}</span> — {activeOp.op_type}
             </p>
             {activeOp.status === "QUEUED" && (
-              <p className="mt-1 text-xs text-ink-400" data-testid="op-progress">Queued — waiting for agent to claim…</p>
+              <p className="mt-1 text-xs text-slate-400" data-testid="op-progress">Queued — waiting for agent to claim…</p>
             )}
             {activeOp.status === "RUNNING" && (
-              <p className="mt-1 text-xs text-signal-info" data-testid="op-progress">
-                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-signal-info mr-1.5" />
+              <p className="mt-1 text-xs text-sky-300" data-testid="op-progress">
+                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-sky-400 mr-1.5" />
                 Running on agent…
               </p>
             )}
             {activeOp.status === "SUCCEEDED" && (
-              <p className="mt-1 text-xs text-signal-ok" data-testid="op-success">
+              <p className="mt-1 text-xs text-emerald-400" data-testid="op-success">
                 Succeeded — see reported container state and last HTTP probe below
                 {typeof activeOp.result?.app_url === "string" && (
                   <>
                     {" "}
-                    <a href={activeOp.result.app_url as string} target="_blank" rel="noreferrer" className="text-signal-info hover:underline">
+                    <a href={activeOp.result.app_url as string} target="_blank" rel="noreferrer" className="text-sky-300 hover:underline">
                       {activeOp.result.app_url}
                     </a>
                   </>
@@ -447,7 +447,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               </p>
             )}
             {activeOp.status === "FAILED" && (
-              <p className="mt-1 text-xs text-signal-bad" data-testid="op-failure">
+              <p className="mt-1 text-xs text-red-400" data-testid="op-failure">
                 Failed ({activeOp.error_code}): {activeOp.error_message}
               </p>
             )}
