@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([ValidateSet('status','start','stop')][string]$Action = 'status')
+param(
+    [ValidateSet('status','start','stop')][string]$Action = 'status',
+    [string]$Name = ''
+)
 
 $script:SshExe = 'C:\Windows\System32\OpenSSH\ssh.exe'
 $script:LogDir = 'C:\tmp\nimbusops-p0\tunnel-logs'
@@ -12,11 +15,56 @@ $script:Common = @(
     '-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no',
     '-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3'
 )
+$script:BuiltinTunnelNames = @('reverse-28443','local-53077','reverse-28443-demo2','local-18080','local-18081')
 $script:TunnelSpecs = @(
     @{Name='reverse-28443'; Args=@('-R','127.0.0.1:28443:127.0.0.1:28443'); Port=28443},
-    @{Name='local-53077'; Args=@('-L','127.0.0.1:53077:127.0.0.1:18080'); Port=53077}
+    @{Name='local-53077'; Args=@('-L','127.0.0.1:53077:127.0.0.1:18080'); Port=53077},
+    @{Name='reverse-28443-demo2'; Args=@('-R','127.0.0.1:28443:127.0.0.1:28443'); Port=28443; Destination='ubuntuserver@192.168.56.108'; Common=@('-F','none','-N','-T','-i','C:\tmp\nimbusops-p0\key','-p','22','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile=C:\tmp\nimbusops-p0\known_hosts-demo2','-o','GlobalKnownHostsFile=/dev/null','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3')},
+    # App probe URLs are per-deployment in-guest loopbacks (localhost:18080 nginx,
+    # localhost:18081 whoami). These two forwards make the same URLs open the right
+    # container from the operator's laptop browser. Appended at the end on purpose:
+    # test-tunnels.ps1 addresses specs [0] and [1] by index.
+    @{Name='local-18080'; Args=@('-L','127.0.0.1:18080:127.0.0.1:18080'); Port=18080},
+    @{Name='local-18081'; Args=@('-L','127.0.0.1:18081:127.0.0.1:18081'); Port=18081}
 )
-function Get-TunnelArguments { param($Spec) @($script:Common) + @($Spec.Args) + @($script:Destination) }
+function Get-DynamicTunnelSpecs {
+    $path = if ($env:NIMBUSOPS_TUNNEL_SPECS_FILE) { $env:NIMBUSOPS_TUNNEL_SPECS_FILE }
+        elseif ($env:NIMBUSOPS_SSH_TARGETS_FILE) { Join-Path (Split-Path -Parent $env:NIMBUSOPS_SSH_TARGETS_FILE) 'tunnel-specs.json' }
+        else { 'C:\tmp\nimbusops-p0\tunnel-specs.json' }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @() }
+    try { $raw = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { return @() }
+    $items = @()
+    foreach ($prop in $raw.PSObject.Properties) {
+        $name = [string]$prop.Name
+        if ($script:BuiltinTunnelNames -contains $name) { continue }
+        if ($name -notmatch '^[a-z0-9][a-z0-9-]{0,47}$') { continue }
+        $v = $prop.Value
+        $dest = [string]$v.destination; $id = [string]$v.identity_file; $kh = [string]$v.known_hosts
+        if ($dest -notmatch '^[a-zA-Z0-9_.-]+@[0-9A-Fa-f:.]+$') { continue }
+        $port = if ($v.port) { [int]$v.port } else { 22 }
+        $rp = if ($v.remote_port) { [int]$v.remote_port } else { 28443 }
+        $lp = if ($v.local_port) { [int]$v.local_port } else { $rp }
+        $common = @('-F','none','-N','-T','-i',$id,'-p',"$port",
+            '-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','IdentityAgent=none',
+            '-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$kh",
+            '-o','GlobalKnownHostsFile=/dev/null','-o','PasswordAuthentication=no',
+            '-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no',
+            '-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3')
+        $items += @{Name=$name; Args=@('-R',"127.0.0.1:${rp}:127.0.0.1:${lp}"); Port=$rp; Destination=$dest; Common=$common}
+    }
+    return @($items)
+}
+function Get-AllTunnelSpecs {
+    $all = @($script:TunnelSpecs) + @(Get-DynamicTunnelSpecs)
+    if ($Name) { $all = @($all | Where-Object { $_.Name -eq $Name }) }
+    return @($all)
+}
+function Get-TunnelArguments {
+    param($Spec)
+    $common = if ($Spec.Common) { @($Spec.Common) } else { @($script:Common) }
+    $destination = if ($Spec.Destination) { $Spec.Destination } else { $script:Destination }
+    return @($common) + @($Spec.Args) + @($destination)
+}
 function Test-TunnelProcess {
     param($Process, $Spec)
     if ($Process.ExecutablePath -ne $script:SshExe -or -not $Process.CommandLine) { return $false }
@@ -38,14 +86,17 @@ function Get-LocalListeners {
     @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq $Port })
 }
 function Test-ReverseHealth {
+    param($Spec)
     # This separate, bounded SSH connection only reads the VM listener and TLS health endpoint.
     $tag = [guid]::NewGuid().ToString('N')
     $out = Join-Path ([IO.Path]::GetTempPath()) "nimbusops-status-$tag.out.log"
     $err = Join-Path ([IO.Path]::GetTempPath()) "nimbusops-status-$tag.err.log"
     $probe = $null
     try {
-        $args = @($script:Common | Where-Object { $_ -ne '-N' }) + @('-o','ConnectTimeout=5', $script:Destination)
-        $remote = "ss -H -ltn 'sport = :28443' | grep -q '127.0.0.1:28443' && curl --fail --silent --show-error --connect-timeout 3 --max-time 5 https://127.0.0.1:28443/api/v1/health"
+        $common = if ($Spec -and $Spec.Common) { @($Spec.Common) } else { @($script:Common) }
+        $destination = if ($Spec -and $Spec.Destination) { $Spec.Destination } else { $script:Destination }
+        $args = @($common | Where-Object { $_ -ne '-N' }) + @('-o','ConnectTimeout=5', $destination)
+        $remote = 'CA="$HOME/.nimbusops-ca.pem"; C=""; [ -f "$CA" ] && C="--cacert $CA"; ss -H -ltn "sport = :28443" | grep -q "127.0.0.1:28443" && curl --fail --silent --show-error --connect-timeout 3 --max-time 5 $C https://127.0.0.1:28443/api/v1/health'
         $probe = Start-Process -FilePath $script:SshExe -ArgumentList (($args -join ' ') + ' "' + $remote + '"') -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
         # Windows PowerShell needs a retained handle to read the exit code after SSH exits.
         $null = $probe.Handle
@@ -62,7 +113,7 @@ function Test-ReverseHealth {
 function Test-TunnelReadiness {
     param($Spec, $Processes)
     if (@($Processes).Count -ne 1) { return $false }
-    if ($Spec.Name -eq 'reverse-28443') { return Test-ReverseHealth }
+    if ($Spec.Name -like 'reverse-28443*') { return Test-ReverseHealth $Spec }
     $listeners = @(Get-LocalListeners $Spec.Port)
     return @($listeners | Where-Object { $_.LocalAddress -eq '127.0.0.1' -and $_.OwningProcess -eq $Processes[0].ProcessId }).Count -eq 1
 }
@@ -118,7 +169,9 @@ function Invoke-Tunnels {
     try {
         try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
         if (-not $locked) { throw 'Another tunnel command is active; retry after it finishes.' }
-        foreach ($spec in $script:TunnelSpecs) {
+        $specs = @(Get-AllTunnelSpecs)
+        if ($Name -and -not $specs.Count) { throw "Unknown tunnel name: $Name" }
+        foreach ($spec in $specs) {
             switch ($Action) {
                 start { Start-Tunnel $spec }
                 stop { Stop-Tunnel $spec }

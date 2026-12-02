@@ -343,3 +343,20 @@ the documented procedure is:
 No database edits, no fabricated tokens, no queue injection, no agent patch.
 Azure remains out of scope until a real endpoint, port, username, auth method
 and installation permission are provided; no billable resources.
+
+### 8.1 Opt-in zero-touch transport (flags)
+
+Registration can prepare transport and preflight without weakening the approval
+or host-key gates. All three flags are off unless set on the backend process:
+
+| Variable | Effect |
+|---|---|
+| `NIMBUSOPS_PROBE_CA_FILE` | Absolute path to the public controller CA PEM. Copied to the SSH user's `~/.nimbusops-ca.pem` with strict `scp` + SHA-256 verification; the tunnel probe uses `curl --cacert`. No sudo, no system trust change. |
+| `NIMBUSOPS_TUNNELS_ENABLED=1` | Writes `tunnel-specs.json` beside `NIMBUSOPS_SSH_TARGETS_FILE` and starts only the new target's reverse tunnel through `scripts/p0/tunnels.ps1 -Action start -Name <name>`. Builtin tunnel names cannot be overridden. |
+| `NIMBUSOPS_AUTO_PREFLIGHT=1` | Runs the same read-only preflight after registration and stores a normal approval plan; `GET /targets/{id}/readiness` returns transport + plan. The operator still reviews and confirms. |
+
+`GET /targets/{id}/runner` reports hash-pin drift read-only. It never rewrites
+the root-owned runner: a stale pin is surfaced as `RUNNER_PINS_STALE` and must
+be remediated through the approved provisioning upgrade, not by bypassing the
+pin. Host-key verification remains `StrictHostKeyChecking=yes` against the
+operator's `known_hosts`; registration never fetches or accepts a new key.

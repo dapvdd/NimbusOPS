@@ -54,3 +54,15 @@ it("shows the real version and build identity, and no stale phase badge", async 
   expect(await screen.findByText("v1.0.0-rc2 · abc1234")).toBeInTheDocument();
   expect(screen.queryByText(/Phase 3A/)).not.toBeInTheDocument();
 });
+
+it("never shows a bare unknown build", async () => {
+  stubBackend(health({ build: "unknown" }));
+  render(
+    <MemoryRouter>
+      <AppShell><p>content</p></AppShell>
+    </MemoryRouter>,
+  );
+  const badge = await screen.findByText(/v1\.0\.0-rc2 · /);
+  expect(badge).not.toHaveTextContent("unknown");
+  expect(badge.textContent).toMatch(/v1\.0\.0-rc2 · \S+/);
+});

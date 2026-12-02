@@ -35,6 +35,21 @@ export function formatUtcTime(iso: string | null | undefined): string {
   return `${d.toISOString().slice(0, 10)} ${hh}:${mm}:${ss} UTC`;
 }
 
+/** One timestamp helper for the whole console: UTC as stored, WIB in
+ * parentheses (Asia/Jakarta is UTC+7). Use this for every user-visible
+ * timestamp; formatUtcTime stays for tests and compact contexts. */
+export function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = backendDate(iso);
+  if (Number.isNaN(d.getTime())) return "unknown";
+  const utc = formatUtcTime(iso);
+  const wib = new Date(d.getTime() + 7 * 3600_000);
+  const hh = String(wib.getUTCHours()).padStart(2, "0");
+  const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+  const ss = String(wib.getUTCSeconds()).padStart(2, "0");
+  return `${utc} (${hh}:${mm}:${ss} WIB)`;
+}
+
 export function formatAge(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return "—";
   if (seconds < 60) return `${Math.round(seconds)}s ago`;

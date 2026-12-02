@@ -23,7 +23,7 @@ export function Panel({
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-4">
           <div>
-            {title && <h2 className="text-lg font-semibold text-ink-100">{title}</h2>}
+            {title && <h2 className="nimbus-heading text-lg font-semibold text-ink-100">{title}</h2>}
             {subtitle && <p className="mt-1 text-xs text-ink-400">{subtitle}</p>}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}

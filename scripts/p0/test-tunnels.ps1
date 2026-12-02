@@ -13,7 +13,7 @@ $process = [pscustomobject]@{ProcessId=123; ExecutablePath=$script:SshExe; Comma
 Assert (Test-TunnelProcess $process $spec) 'Exact approved command not recognized'
 $process.CommandLine += ' -L 0.0.0.0:9:localhost:9'
 Assert (-not (Test-TunnelProcess $process $spec)) 'Extra forwarding accepted'
-$process.CommandLine = 'ssh.exe ' + (($argv -join ' ') -replace 'ubuntuserver@192.168.56.107','other@192.168.56.107')
+$process.CommandLine = 'ssh.exe ' + (($argv -join ' ') -replace [regex]::Escape($script:Destination),'other@192.168.56.199')
 Assert (-not (Test-TunnelProcess $process $spec)) 'Different destination accepted'
 $process.CommandLine = 'ssh.exe ' + (($argv -join ' ') -replace 'nimbusops-acceptance','other-key')
 Assert (-not (Test-TunnelProcess $process $spec)) 'Different key accepted'

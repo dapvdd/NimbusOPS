@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -34,6 +35,26 @@ from scripts.p0.always_on.common import (
 
 DESIRED_ENDPOINTS: tuple[str, ...] = ("reverse-28443", "local-53077")
 _DEFAULT_TUNNELS_SCRIPT: Path = REPO / "scripts" / "p0" / "tunnels.ps1"
+_DYNAMIC_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+
+
+def _tunnel_specs_path() -> Path:
+    configured = os.environ.get("NIMBUSOPS_TUNNEL_SPECS_FILE")
+    return Path(configured) if configured else Path(r"C:\tmp\nimbusops-p0\tunnel-specs.json")
+
+
+def desired_endpoints() -> tuple[str, ...]:
+    """Static endpoints plus target-registered reverse tunnels, order-stable."""
+    names = list(DESIRED_ENDPOINTS)
+    try:
+        data = json.loads(_tunnel_specs_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return DESIRED_ENDPOINTS
+    if isinstance(data, dict):
+        for name in data:
+            if isinstance(name, str) and _DYNAMIC_NAME_RE.match(name) and name not in names:
+                names.append(name)
+    return tuple(names)
 _STATUS_LINE_RE = re.compile(
     r"^(?P<name>[A-Za-z0-9_-]+)=(?P<label>HEALTHY|UNHEALTHY_OR_DUPLICATE|NOT_RUNNING)(?:\s+.*)?$"
 )
@@ -312,7 +333,8 @@ def reconcile(
     if prior:
         _apply_prior(records, prior)
 
-    for endpoint in DESIRED_ENDPOINTS:
+    desired = desired_endpoints()
+    for endpoint in desired:
         records.setdefault(
             endpoint,
             {
@@ -453,7 +475,7 @@ def reconcile(
 
     payload = {
         "utc": ts.isoformat(),
-        "desired_endpoints": list(DESIRED_ENDPOINTS),
+        "desired_endpoints": list(desired),
         "tunnels": {
             k: {
                 "name": v["name"],

@@ -34,7 +34,7 @@ it("selects a host from the sidebar and navigates to its views", async () => {
   );
   render(<MemoryRouter initialEntries={["/"]}><App /></MemoryRouter>);
   const sidebar = await screen.findByRole("navigation", { name: "Primary" });
-  expect(await within(sidebar).findByText("REAL")).toBeInTheDocument();
+  expect(await within(sidebar).findByText("Online")).toBeInTheDocument();
   const link = await within(sidebar).findByRole("link", { name: /david-lab/i });
   fireEvent.change(screen.getByLabelText("Search servers"), { target: { value: "david" } });
   fireEvent.click(link);

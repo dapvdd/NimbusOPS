@@ -7,6 +7,7 @@ import { ErrorPanel, LoadingPanel } from "../components/StatePanels";
 import { StatusBadge } from "../components/StatusBadge";
 import { MetricCard } from "../components/MetricCard";
 import { useFleet } from "../hooks/useFleet";
+import { describeHostState, lastKnownLabel } from "../lib/hostStatus";
 import { deriveOnboardingState } from "../lib/onboarding";
 import { Button } from "../ui/Button";
 
@@ -47,8 +48,8 @@ export default function Servers() {
     <div className="space-y-6">
       <header className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-widest text-signal-info">Infrastructure / Fleet</p>
-          <h1 className="mt-2 text-3xl font-semibold text-ink-50">Servers</h1>
+          <p className="text-xs uppercase tracking-widest text-sky-800">Infrastructure / Fleet</p>
+          <h1 className="nimbus-title mt-2 text-3xl font-semibold text-ink-50">Servers</h1>
           <p className="mt-2 text-sm text-ink-300">Your infrastructure, one host at a time.</p>
         </div>
         <div className="flex items-center gap-3">
@@ -77,7 +78,7 @@ export default function Servers() {
       <label className="block text-sm">
         <span className="text-ink-200">Search servers</span>
         <input
-          className="mt-2 block w-full rounded-lg border border-sky-200 bg-white p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
+          className="nimbus-control mt-2 block w-full rounded-lg border border-sky-300 bg-surface-1 p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by server name…"
@@ -94,8 +95,8 @@ export default function Servers() {
             onClick={() => setFilter(v)}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               filter === v
-                ? "border-signal-info bg-signal-info/10 text-signal-info"
-                : "border-sky-200 bg-white text-ink-300 hover:border-sky-300 hover:text-ink-200"
+                ? "border-signal-info bg-signal-info/10 text-sky-800"
+                : "nimbus-quiet-button border-sky-300 bg-surface-1 text-ink-300 hover:border-sky-300 hover:text-ink-200"
             }`}
           >
             {v}
@@ -106,7 +107,7 @@ export default function Servers() {
       {loading && <LoadingPanel label="Loading real servers" />}
 
       {tokensError && (
-        <div role="alert" className="rounded-lg border border-signal-warn/40 p-3 text-sm text-signal-warn">
+        <div role="alert" className="rounded-lg border border-signal-warn/40 p-3 text-sm text-amber-800">
           <p>Enrollment token feed unavailable. Awaiting enrollment status is unknown.</p>
           <Button size="sm" onClick={() => void refetch()}>Retry token feed</Button>
         </div>
@@ -123,7 +124,7 @@ export default function Servers() {
       {!loading && !error && (
         <>
           <div className="flex items-center justify-between">
-            <h2 className="text-xs uppercase tracking-widest text-ink-300">
+            <h2 className="nimbus-heading text-xs uppercase tracking-widest text-ink-300">
               Fleet · {hosts.length} {hosts.length === 1 ? "host" : "hosts"}
               {awaitingTokens.length > 0 && ` (${awaitingTokens.length} awaiting enrollment)`}
             </h2>
@@ -139,18 +140,21 @@ export default function Servers() {
             {/* Active Real Hosts */}
             {filteredHosts.map((h) => {
               const isRevoked = h.is_revoked || h.status === "REVOKED";
+              const hostState = describeHostState(h);
+              const metricsStale = !hostState.metricsLive && h.latest_metrics !== null;
+              const staleLabel = metricsStale ? lastKnownLabel(h) ?? undefined : undefined;
               return (
                 <article
                   key={h.id}
                   className={`rounded-2xl border p-5 shadow-sm ${
                     isRevoked
                       ? "border-signal-bad/40 bg-signal-bad/5"
-                      : "border-sky-100 bg-white/90"
+                      : "border-sky-300 bg-surface-3/80"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <Link
-                      className="font-semibold text-lg text-signal-info hover:underline"
+                      className="nimbus-tag text-lg hover:underline"
                       to={`/servers/${h.id}`}
                     >
                       {h.hostname}
@@ -161,7 +165,7 @@ export default function Servers() {
                   <p className="my-4 text-xs text-ink-300">
                     <span
                       className={`mr-2 rounded-full border px-2 py-0.5 ${
-                        isRevoked ? "border-signal-bad/40 text-signal-bad" : "border-sky-200"
+                        isRevoked ? "border-signal-bad/40 text-red-700" : "border-sky-200"
                       }`}
                     >
                       {isRevoked ? "REVOKED" : "ACTIVE"}
@@ -177,30 +181,36 @@ export default function Servers() {
                     <MetricCard
                       label="CPU"
                       percent={h.latest_metrics ? h.latest_metrics.cpu_percent : null}
+                      stale={metricsStale}
+                      staleLabel={staleLabel}
                     />
                     <MetricCard
                       label="RAM"
                       percent={h.latest_metrics ? h.latest_metrics.memory_used_percent : null}
+                      stale={metricsStale}
+                      staleLabel={staleLabel}
                     />
                     <MetricCard
                       label="Disk"
                       percent={h.latest_metrics ? h.latest_metrics.disk_used_percent : null}
+                      stale={metricsStale}
+                      staleLabel={staleLabel}
                     />
                   </div>
 
                   {admin && (
-                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-sky-100">
+                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-sky-300">
                       {isRevoked ? (
                         <Link
                           to={`/servers/${h.id}`}
-                          className="text-xs font-semibold text-signal-info hover:underline"
+                          className="text-xs font-semibold text-sky-800 hover:underline"
                         >
                           Re-enroll
                         </Link>
                       ) : (
                         <button
                           type="button"
-                          className="text-xs text-signal-bad hover:underline"
+                          className="text-xs text-red-700 hover:underline"
                           aria-label={`Unregister ${h.hostname}`}
                           onClick={() => setRemoving({ id: h.id, name: h.hostname })}
                         >
@@ -217,13 +227,13 @@ export default function Servers() {
             {filteredAwaiting.map((t) => (
               <article
                 key={t.id}
-                className="rounded-2xl border border-dashed border-sky-300 bg-white/60 p-5"
+                className="rounded-2xl border border-dashed border-sky-300 bg-surface-2/70 p-5"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-semibold text-lg text-ink-200">
+                  <span className="nimbus-tag text-lg">
                     {t.hostname}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-signal-warn/30 bg-signal-warn/10 px-2.5 py-1 text-xs font-medium text-signal-warn">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-signal-warn/30 bg-signal-warn/10 px-2.5 py-1 text-xs font-medium text-amber-800">
                     <span className="font-mono text-xs leading-none">○</span>
                     <span>Awaiting enrollment</span>
                   </span>
@@ -231,7 +241,7 @@ export default function Servers() {
                 <p className="my-4 text-xs text-ink-400">
                   Bootstrap token issued · Expires in {countdownLabel(t.expires_at)}
                 </p>
-                <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-xs text-ink-300">
+                <div className="rounded-xl border border-sky-300 bg-surface-3/80 p-3 text-xs text-ink-300">
                   Not enrolled yet. Run the onboarding commands on the host to complete registration.
                 </div>
               </article>
@@ -292,21 +302,21 @@ function UnregisterDialog({
       aria-label={`Unregister ${host.name}`}
       className="rounded-2xl border border-signal-bad p-6 bg-surface-2 shadow-cloud-lg"
     >
-      <h2 className="text-xl font-semibold text-ink-50">Unregister {host.name}?</h2>
+      <h2 className="nimbus-heading text-xl font-semibold text-ink-50">Unregister {host.name}?</h2>
       <ul className="my-3 list-disc pl-5 text-sm text-ink-300 space-y-1">
         <li>The agent's credential is revoked: it receives 401 on its next call and stops reporting.</li>
         <li>The host becomes a tombstone: telemetry and history are retained, never deleted.</li>
         <li>Containers and files on the host are NOT removed; clean them up manually if desired.</li>
       </ul>
       <label className="block text-sm text-ink-200">
-        Type the host id <span className="font-mono text-signal-bad">{host.id}</span> to confirm
+        Type the host id <span className="font-mono text-red-700">{host.id}</span> to confirm
         <input
-          className="mt-2 block w-full max-w-sm rounded-lg border border-sky-200 bg-white p-2 font-mono text-ink-100"
+          className="nimbus-control mt-2 block w-full max-w-sm rounded-lg border border-sky-300 bg-surface-1 p-2 font-mono text-ink-100"
           value={confirmText}
           onChange={(e) => setConfirmText(e.target.value)}
         />
       </label>
-      {error && <p role="alert" className="mt-2 text-signal-bad text-sm">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-red-700 text-sm">{error}</p>}
       <div className="mt-4 flex gap-4">
         <button
           type="button"

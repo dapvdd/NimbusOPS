@@ -25,8 +25,9 @@ import {
   ageSeconds,
   formatAge,
   formatPercent,
-  formatUtcTime,
+  formatTimestamp,
 } from "../lib/format";
+import { describeHostState, heartbeatLine } from "../lib/hostStatus";
 
 const ATTENTION_WINDOW_MS = 5 * 60_000;
 
@@ -35,6 +36,7 @@ interface AttentionItem {
   hostname: string | null;
   label: string;
   detail: string;
+  nextAction?: string;
   href: string;
   tone: "bad" | "warn";
 }
@@ -129,12 +131,14 @@ export default function Overview() {
 
     for (const host of sorted) {
       const status = effectiveStatus(host);
+      const state = describeHostState(host, now);
       if (status === "REVOKED") {
         items.push({
           key: `revoked-${host.id}`,
           hostname: host.hostname,
           label: "Credential revoked",
-          detail: "Re-enroll required — the old credential is permanently refused.",
+          detail: `The old credential is permanently refused. ${heartbeatLine(host, now)}`,
+          nextAction: state.attentionNextAction,
           href: `/servers/${host.id}`,
           tone: "bad",
         });
@@ -143,7 +147,8 @@ export default function Overview() {
           key: `offline-${host.id}`,
           hostname: host.hostname,
           label: "Host unreachable",
-          detail: "No heartbeat within the offline threshold.",
+          detail: `No heartbeat within the offline threshold. ${heartbeatLine(host, now)}`,
+          nextAction: state.attentionNextAction,
           href: `/servers/${host.id}`,
           tone: "warn",
         });
@@ -152,7 +157,8 @@ export default function Overview() {
           key: `stale-${host.id}`,
           hostname: host.hostname,
           label: "Reporting gap",
-          detail: "The agent has not reported recently; shown values are old.",
+          detail: `The agent has not reported recently; shown values are old. ${heartbeatLine(host, now)}`,
+          nextAction: state.attentionNextAction,
           href: `/servers/${host.id}`,
           tone: "warn",
         });
@@ -161,7 +167,8 @@ export default function Overview() {
           key: `docker-${host.id}`,
           hostname: host.hostname,
           label: "Docker unavailable",
-          detail: `Docker is enabled but the agent reports ${host.agent_mode ?? "no mode"}; containers will not start.`,
+          detail: `Docker is enabled but the agent reports ${host.agent_mode ?? "no mode"}; containers will not start. ${heartbeatLine(host, now)}`,
+          nextAction: "Open the host detail and review Docker authorization",
           href: `/servers/${host.id}`,
           tone: "warn",
         });
@@ -176,7 +183,7 @@ export default function Overview() {
           key: `token-expired-${token.id}`,
           hostname: token.hostname,
           label: "Enrollment token expired",
-          detail: `Expired ${formatUtcTime(token.expires_at)}; issue a new token.`,
+          detail: `Expired ${formatTimestamp(token.expires_at)}; issue a new token.`,
           href: "/servers/new",
           tone: "warn",
         });
@@ -185,7 +192,7 @@ export default function Overview() {
           key: `token-expiring-${token.id}`,
           hostname: token.hostname,
           label: "Enrollment token expiring",
-          detail: `Expires ${formatUtcTime(token.expires_at)} — finish enrolling before then.`,
+          detail: `Expires ${formatTimestamp(token.expires_at)}, finish enrolling before then.`,
           href: "/servers/new",
           tone: "warn",
         });
@@ -249,32 +256,33 @@ export default function Overview() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
+        <h1 className="nimbus-title text-lg font-semibold tracking-tight text-ink-100">Overview</h1>
         <p className="text-sm text-ink-400">
           Fleet state, what needs attention, and the latest real operations.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <CountCard label="Registered" value={hostList.length} />
-        <CountCard label="Online" value={counts.online} accent="text-signal-ok" />
-        <CountCard label="Stale" value={counts.stale} accent="text-signal-warn" />
-        <CountCard label="Offline" value={counts.offline} accent="text-signal-bad" />
-        <CountCard label="Revoked" value={counts.revoked} accent="text-purple-600" />
-        <CountCard
-          label="Awaiting"
-          value={awaiting}
-          hint={awaiting === null ? "token list unavailable" : undefined}
-          accent="text-signal-info"
-        />
-      </div>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-sky-300 bg-surface-3/80 px-4 py-3 text-sm shadow-sm" data-testid="fleet-summary">
+        <span className="font-mono font-semibold text-ink-100" data-testid="count-registered">{hostList.length}</span> registered
+        <span aria-hidden="true" className="text-ink-400">·</span>
+        <span className="font-mono font-semibold text-emerald-700" data-testid="count-online">{counts.online}</span> online
+        <span aria-hidden="true" className="text-ink-400">·</span>
+        <span className="font-mono font-semibold text-amber-800" data-testid="count-stale">{counts.stale}</span> stale
+        <span aria-hidden="true" className="text-ink-400">·</span>
+        <span className="font-mono font-semibold text-red-700" data-testid="count-offline">{counts.offline}</span> offline
+        <span aria-hidden="true" className="text-ink-400">·</span>
+        <span className="font-mono font-semibold text-purple-600" data-testid="count-revoked">{counts.revoked}</span> revoked
+        <span aria-hidden="true" className="text-ink-400">·</span>
+        <span className="font-mono font-semibold text-sky-800" data-testid="count-awaiting" title={awaiting === null ? "token list unavailable" : undefined}>{awaiting === null ? "—" : awaiting}</span> awaiting
+        {awaiting === null && <span className="text-[11px] text-ink-400">(token list unavailable)</span>}
+      </p>
 
       {(lastUpdatedAt !== null || error) && (
         <p className="text-xs text-ink-400" data-testid="refresh-status">
           {error
             ? `Last refresh failed (${error.message}); showing data from the previous poll.`
             : lastUpdatedAt !== null
-              ? `Updated ${formatUtcTime(new Date(lastUpdatedAt).toISOString())} · polls every 30s`
+              ? `Updated ${formatTimestamp(new Date(lastUpdatedAt).toISOString())} · polls every 30s`
               : null}
         </p>
       )}
@@ -291,20 +299,20 @@ export default function Overview() {
 
       <section aria-labelledby="needs-attention-title" className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="needs-attention-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+          <h2 id="needs-attention-title" className="nimbus-heading text-base font-semibold uppercase tracking-wider text-ink-100">
             Needs attention
           </h2>
-          <span data-testid="attention-count" className="font-mono text-xs text-ink-400">
+          <span data-testid="attention-count" className={`rounded-full px-2 py-0.5 font-mono text-xs ${attention.length > 0 ? "bg-amber-100 font-semibold text-amber-800" : "text-ink-400"}`}>
             {attention.length}
           </span>
         </div>
 
         {attention.length === 0 ? (
-          <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 text-sm text-ink-400 shadow-sm">
+          <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 text-sm text-ink-400 shadow-sm">
             Nothing needs attention right now.
           </div>
         ) : (
-          <ul data-testid="needs-attention" className="divide-y divide-sky-100 rounded-2xl border border-sky-100 bg-white/90 shadow-sm">
+          <ul data-testid="needs-attention" className="divide-y divide-amber-200 rounded-2xl border border-amber-300 bg-amber-50/60 shadow-sm">
             {attention.map((item) => (
               <li key={item.key} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -317,8 +325,11 @@ export default function Overview() {
                     {item.hostname && <span className="truncate font-mono text-xs text-ink-300">{item.hostname}</span>}
                   </div>
                   <p className="mt-1 text-xs text-ink-400">{item.detail}</p>
+                  {item.nextAction && (
+                    <p className="mt-1 text-xs font-medium text-ink-300">Next action: {item.nextAction}</p>
+                  )}
                 </div>
-                <Link to={item.href} className="text-xs font-medium text-signal-info hover:underline">
+                <Link to={item.href} className="text-xs font-medium text-sky-800 hover:underline">
                   Resolve
                 </Link>
               </li>
@@ -328,7 +339,7 @@ export default function Overview() {
       </section>
 
       <section aria-labelledby="fleet-title" className="space-y-3">
-        <h2 id="fleet-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+        <h2 id="fleet-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
           Fleet
         </h2>
 
@@ -338,12 +349,13 @@ export default function Overview() {
             detail="Enroll a host agent to see telemetry here. See docs/DEVELOPMENT.md for the enrollment command."
           />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-sky-100 bg-white/90 shadow-sm">
-            <table className="w-full min-w-[720px] text-sm" data-testid="fleet-table">
+          <div className="overflow-x-auto rounded-2xl border border-sky-300 bg-surface-3/80 shadow-sm">
+            <table className="w-full min-w-[840px] text-sm" data-testid="fleet-table">
               <thead>
-                <tr className="border-b border-sky-100 text-left text-[11px] uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-sky-300 text-left text-[11px] uppercase tracking-wider text-ink-400">
                   <th className="px-4 py-2 font-medium">Host</th>
                   <th className="px-4 py-2 font-medium">Status</th>
+                  <th className="px-4 py-2 font-medium">Heartbeat age</th>
                   <th className="px-4 py-2 font-medium">Telemetry</th>
                   <th className="px-4 py-2 font-medium">CPU</th>
                   <th className="px-4 py-2 font-medium">RAM</th>
@@ -363,41 +375,41 @@ export default function Overview() {
       <section
         data-testid="recent-operations"
         aria-labelledby="recent-operations-title"
-        className="space-y-3 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm"
+        className="space-y-3 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="recent-operations-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+          <h2 id="recent-operations-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
             Recent operations
           </h2>
-          <Link to="/activity" className="text-xs font-medium text-signal-info hover:underline">
+          <Link to="/activity" className="text-xs font-medium text-sky-800 hover:underline">
             View activity
           </Link>
         </div>
 
         {!availability.operations ? (
-          <p className="text-sm text-signal-warn" role="status">
+          <p className="text-sm text-amber-800" role="status">
             Operation history could not be read (requires an ADMIN session); nothing is inferred.
           </p>
         ) : operations.length === 0 ? (
           <p className="text-sm text-ink-400">No operations recorded yet.</p>
         ) : (
-          <ul className="divide-y divide-sky-100">
+          <ul className="divide-y divide-sky-200">
             {operations.slice(0, 5).map((op) => (
               <li key={op.id} className="flex flex-wrap items-center gap-3 py-2 text-xs">
-                <span className="font-mono text-ink-400">{formatUtcTime(op.created_at)}</span>
+                <span className="font-mono text-ink-400">{formatTimestamp(op.created_at)}</span>
                 <span className="font-mono font-semibold text-ink-100">{op.op_type}</span>
                 <span
                   className={`font-mono ${
                     op.status === "FAILED"
-                      ? "text-signal-bad"
+                      ? "text-red-700"
                       : op.status === "SUCCEEDED"
-                        ? "text-signal-good"
+                        ? "text-emerald-700"
                         : "text-ink-300"
                   }`}
                 >
                   {op.status}
                 </span>
-                {op.error_code && <span className="font-mono text-signal-bad">{op.error_code}</span>}
+                {op.error_code && <span className="font-mono text-red-700">{op.error_code}</span>}
               </li>
             ))}
           </ul>
@@ -405,36 +417,10 @@ export default function Overview() {
       </section>
 
       {error && hosts && (
-        <p className="text-xs text-signal-warn" role="status">
+        <p className="text-xs text-amber-800" role="status">
           Last refresh failed ({error.message}); showing data from the previous poll.
         </p>
       )}
-    </div>
-  );
-}
-
-function CountCard({
-  label,
-  value,
-  accent,
-  hint,
-}: {
-  label: string;
-  value: number | null;
-  accent?: string;
-  hint?: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
-      <div className="text-xs uppercase tracking-wider text-ink-300">{label}</div>
-      <div
-        className={`mt-1 font-mono text-2xl font-semibold ${accent ?? "text-ink-100"}`}
-        data-testid={`count-${label.toLowerCase()}`}
-        title={hint}
-      >
-        {value === null ? "—" : value}
-      </div>
-      {hint && value === null && <div className="mt-0.5 text-[11px] text-ink-400">{hint}</div>}
     </div>
   );
 }
@@ -443,11 +429,17 @@ function FleetRow({ host }: { host: Host }) {
   const status = effectiveStatus(host);
   const age = ageSeconds(host.last_telemetry_at);
   const lm = host.latest_metrics;
+  // Same derivation as the host detail (P0-1/P0-2): stale metrics are
+  // last-known, never live, in this table too.
+  const hostState = describeHostState(host);
+  const metricsStale = !hostState.metricsLive && lm !== null;
+  const staleAge = hostState.metricsAge !== null ? formatAge(hostState.metricsAge) : null;
+  const heartbeatAge = ageSeconds(host.last_seen_at);
 
   return (
-    <tr className="border-b border-sky-100 last:border-0 align-top" data-testid="fleet-row">
+    <tr className="border-b border-sky-300 last:border-0 align-top" data-testid="fleet-row">
       <td className="px-4 py-3">
-        <Link to={`/servers/${host.id}`} className="font-medium text-ink-100 hover:text-signal-info">
+        <Link to={`/servers/${host.id}`} className="font-medium text-ink-100 hover:text-sky-800">
           {host.hostname}
         </Link>
         <div className="mt-0.5 font-mono text-[11px] text-ink-400">{host.agent_version ?? "version unknown"}</div>
@@ -455,33 +447,40 @@ function FleetRow({ host }: { host: Host }) {
       <td className="px-4 py-3">
         <StatusBadge status={status} size="sm" />
       </td>
+      <td className="px-4 py-3 font-mono text-xs text-ink-300" data-testid="heartbeat-age">
+        {heartbeatAge !== null ? formatAge(heartbeatAge) : "—"}
+      </td>
       <td className="px-4 py-3 text-xs">
         {status === "REVOKED" ? (
-          <span className="text-purple-600">Credential revoked — re-enroll required</span>
+          <span className="text-purple-600">Credential revoked: re-enroll required</span>
         ) : status === "STALE" ? (
-          <span className="text-signal-warn">
+          <span className="text-amber-800">
             Telemetry is stale{age !== null ? ` · last seen ${formatAge(age)}` : ""}
           </span>
         ) : status === "OFFLINE" ? (
-          <span className="text-signal-bad">Agent offline — no heartbeat within the offline threshold</span>
+          <span className="text-red-700">Agent offline, no heartbeat within the offline threshold</span>
         ) : age !== null ? (
           <span className="text-ink-300">telemetry {formatAge(age)}</span>
         ) : (
           <span className="text-ink-400">no telemetry yet</span>
         )}
       </td>
-      <MetricCell label="CPU" percent={lm ? lm.cpu_percent : null} />
+      <MetricCell label="CPU" percent={lm ? lm.cpu_percent : null} stale={metricsStale} staleAge={staleAge} />
       <MetricCell
         label="RAM"
         percent={lm ? lm.memory_used_percent : null}
         usedBytes={lm ? lm.memory_used_bytes : null}
         totalBytes={lm ? lm.memory_total_bytes : null}
+        stale={metricsStale}
+        staleAge={staleAge}
       />
       <MetricCell
         label="Disk"
         percent={lm ? lm.disk_used_percent : null}
         usedBytes={lm ? lm.disk_used_bytes : null}
         totalBytes={lm ? lm.disk_total_bytes : null}
+        stale={metricsStale}
+        staleAge={staleAge}
       />
     </tr>
   );
@@ -492,13 +491,31 @@ function MetricCell({
   percent,
   usedBytes,
   totalBytes,
+  stale,
+  staleAge,
 }: {
   label: string;
   percent?: number | null;
   usedBytes?: number | null;
   totalBytes?: number | null;
+  stale?: boolean;
+  staleAge?: string | null;
 }) {
   const hasData = percent !== null && percent !== undefined && Number.isFinite(percent);
+  // A stale value is never shown as a live number: dash plus "last known".
+  if (stale) {
+    return (
+      <td className="px-4 py-3" data-stale="true">
+        <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>
+        <div className="font-mono text-sm font-semibold text-ink-400" data-testid="metric-value">
+          —
+        </div>
+        <div className="mt-0.5 text-[11px] text-ink-400">
+          last known{staleAge ? ` · ${staleAge}` : ""}
+        </div>
+      </td>
+    );
+  }
   return (
     <td className="px-4 py-3">
       <div className="text-[11px] uppercase tracking-wider text-ink-400">{label}</div>

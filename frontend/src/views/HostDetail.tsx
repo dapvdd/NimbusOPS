@@ -11,7 +11,8 @@ import type { Host, HostEventOut, HostMetricsResponse } from "../api/types";
 import { MetricCard } from "../components/MetricCard";
 import { StatusBadge } from "../components/StatusBadge";
 import { ErrorPanel, LoadingPanel } from "../components/StatePanels";
-import { ageSeconds, formatAge, formatUtcTime } from "../lib/format";
+import { ageSeconds, formatAge, formatTimestamp } from "../lib/format";
+import { describeHostState, lastKnownLabel } from "../lib/hostStatus";
 import { useAdmin } from "../auth/Session";
 import HostDocker from "../components/HostDocker";
 import HostActions from "./host/HostActions";
@@ -69,6 +70,13 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
   const lm = host.latest_metrics;
   const teleAge = ageSeconds(host.last_telemetry_at);
   const seenAge = ageSeconds(host.last_seen_at);
+  // One derivation for status, metric freshness, and next action (P0-1/P0-2).
+  const hostState = describeHostState(host);
+  const metricsStale = !hostState.metricsLive && lm !== null;
+  const staleLabel = metricsStale ? lastKnownLabel(host) ?? undefined : undefined;
+  const liveAsOf = hostState.metricsLive && hostState.metricsAge !== null
+    ? formatAge(hostState.metricsAge)
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -82,11 +90,11 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold tracking-tight">{host.hostname}</h1>
+          <h1 className="nimbus-title text-lg font-semibold tracking-tight text-ink-100">{host.hostname}</h1>
           <StatusBadge status={host.status} />
           <EnvironmentSelector host={host} onChanged={() => void load()} />
           {host.is_revoked && (
-            <span className="rounded-full border border-signal-bad/40 bg-signal-bad/10 px-2 py-0.5 text-xs text-signal-bad">
+            <span className="rounded-full border border-signal-bad/40 bg-signal-bad/10 px-2 py-0.5 text-xs text-red-700">
               Credential revoked
             </span>
           )}
@@ -94,48 +102,34 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
         <HostActions host={host} onRefresh={() => void load()} />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <MetricCard label="CPU" percent={lm ? lm.cpu_percent : null} hint={host.cpu_cores ? `${host.cpu_cores} cores` : undefined} />
-        <MetricCard
-          label="RAM"
-          percent={lm ? lm.memory_used_percent : null}
-          usedBytes={lm ? lm.memory_used_bytes : null}
-          totalBytes={lm ? lm.memory_total_bytes : null}
-        />
-        <MetricCard
-          label="Disk"
-          percent={lm ? lm.disk_used_percent : null}
-          usedBytes={lm ? lm.disk_used_bytes : null}
-          totalBytes={lm ? lm.disk_total_bytes : null}
-        />
-      </div>
-
       {view === "overview" && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          <InfoPanel title="Host">
+          <InfoPanel title="Host" tone="identity">
             <InfoRow label="Host ID" value={<span className="font-mono text-xs">{host.id}</span>} />
             <InfoRow label="Platform" value={host.platform ? `${host.platform} ${host.platform_release ?? ""}` : "—"} />
             <InfoRow label="Agent version" value={host.agent_version ?? "—"} />
             <InfoRow label="Total memory" value={host.total_memory_bytes ? `${(host.total_memory_bytes / 2 ** 30).toFixed(1)} GiB` : "—"} />
           </InfoPanel>
-          <InfoPanel title="Connectivity">
-            <InfoRow label="Last heartbeat" value={seenAge !== null ? `${formatAge(seenAge)} (${formatUtcTime(host.last_seen_at)})` : "never"} />
-            <InfoRow label="Last telemetry" value={teleAge !== null ? `${formatAge(teleAge)} (${formatUtcTime(host.last_telemetry_at)})` : "never"} />
-            <InfoRow label="Enrolled at" value={formatUtcTime(host.enrolled_at)} />
+          <InfoPanel
+            title="Connectivity"
+            tone="connectivity"
+            dotClass={
+              hostState.status === "ONLINE"
+                ? "bg-signal-ok"
+                : hostState.status === "STALE"
+                  ? "bg-signal-warn"
+                  : "bg-signal-bad"
+            }
+          >
+            <InfoRow label="Last heartbeat" value={seenAge !== null ? `${formatAge(seenAge)} · ${formatTimestamp(host.last_seen_at)}` : "never"} />
+            <InfoRow label="Last telemetry" value={teleAge !== null ? `${formatAge(teleAge)} · ${formatTimestamp(host.last_telemetry_at)}` : "never"} />
+            <InfoRow label="Enrolled at" value={formatTimestamp(host.enrolled_at)} />
             <InfoRow
               label="Agent status"
-              value={
-                host.is_revoked || host.status === "REVOKED"
-                  ? "Credential revoked — re-enroll required"
-                  : host.status === "ONLINE"
-                    ? "Reporting"
-                    : host.status === "STALE"
-                      ? "Late — telemetry may be outdated"
-                      : "Not reporting"
-              }
+              value={hostState.statusReason}
             />
           </InfoPanel>
-          <InfoPanel title="Runtime">
+          <InfoPanel title="Runtime" tone="runtime">
             <InfoRow
               label="Agent mode"
               value={host.agent_mode ?? "not reported"}
@@ -153,44 +147,72 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
                 label="Grace deadline"
                 value={
                   <span data-testid="runtime-grace-deadline">
-                    {formatUtcTime(host.credential_grace_until)}
+                    {formatTimestamp(host.credential_grace_until)}
                   </span>
                 }
               />
             )}
             <InfoRow
               label="Next action"
-              value={
-                host.is_revoked || host.status === "REVOKED"
-                  ? "Re-enroll required"
-                  : "Normal"
-              }
+              value={hostState.nextAction}
             />
           </InfoPanel>
         </div>
       )}
 
+      <section aria-label="Resources" className="space-y-3">
+        <h2 className="nimbus-heading text-sm font-medium text-ink-200">Resources</h2>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <MetricCard
+            label="CPU"
+            percent={lm ? lm.cpu_percent : null}
+            hint={host.cpu_cores ? `${host.cpu_cores} cores` : undefined}
+            stale={metricsStale}
+            staleLabel={staleLabel}
+            asOf={liveAsOf}
+          />
+          <MetricCard
+            label="RAM"
+            percent={lm ? lm.memory_used_percent : null}
+            usedBytes={lm ? lm.memory_used_bytes : null}
+            totalBytes={lm ? lm.memory_total_bytes : null}
+            stale={metricsStale}
+            staleLabel={staleLabel}
+            asOf={liveAsOf}
+          />
+          <MetricCard
+            label="Disk"
+            percent={lm ? lm.disk_used_percent : null}
+            usedBytes={lm ? lm.disk_used_bytes : null}
+            totalBytes={lm ? lm.disk_total_bytes : null}
+            stale={metricsStale}
+            staleLabel={staleLabel}
+            asOf={liveAsOf}
+          />
+        </div>
+      </section>
+
       <HostDocker key={host.id} host={host} onChanged={() => void load()} />
 
       {/* Host Events Section */}
       <section aria-label="Host events" className="space-y-3">
-        <h2 className="text-sm font-medium text-ink-200">Host events</h2>
+        <h2 className="nimbus-heading text-sm font-medium text-ink-200">Host events</h2>
         {eventsError && (
-          <p className="rounded border border-signal-bad/40 bg-signal-bad/10 p-2 text-xs text-signal-bad">
+          <p className="rounded border border-signal-bad/40 bg-signal-bad/10 p-2 text-xs text-red-700">
             {eventsError}
             <button type="button" onClick={() => void load()} className="ml-3 underline">Retry events</button>
           </p>
         )}
         {events.length === 0 ? !eventsError && (
-          <p className="rounded-xl border border-dashed border-sky-300 bg-white/60 p-6 text-center text-xs text-ink-400">
+          <p className="rounded-xl border border-dashed border-sky-300 bg-surface-2/70 p-6 text-center text-xs text-ink-400">
             No events yet
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-sky-100 bg-white/90">
+          <div className="overflow-x-auto rounded-xl border border-sky-300 bg-surface-3/80">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="border-b border-sky-100 bg-sky-50/70 text-left text-xs uppercase tracking-wider text-ink-400">
-                  <th className="px-4 py-2 font-medium">Time (UTC)</th>
+                <tr className="border-b border-sky-300 bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
+                  <th className="px-4 py-2 font-medium">Time (UTC + WIB)</th>
                   <th className="px-4 py-2 font-medium">Event</th>
                   <th className="px-4 py-2 font-medium">Actor</th>
                 </tr>
@@ -200,9 +222,9 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
                   <tr
                     key={ev.id ?? i}
                     data-testid="host-event-item"
-                    className="border-b border-sky-100 last:border-0 font-mono text-xs"
+                    className="border-b border-sky-300 last:border-0 font-mono text-xs"
                   >
-                    <td className="px-4 py-2 text-ink-300">{formatUtcTime(ev.created_at)}</td>
+                    <td className="px-4 py-2 text-ink-300">{formatTimestamp(ev.created_at)}</td>
                     <td className="px-4 py-2 font-semibold text-ink-100">{ev.event}</td>
                     <td className="px-4 py-2 text-ink-300">{ev.actor ?? "system"}</td>
                   </tr>
@@ -214,9 +236,9 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
       </section>
 
       <div>
-        <h2 className="mb-2 text-sm font-medium text-ink-200">Recent telemetry</h2>
+        <h2 className="nimbus-heading mb-2 text-sm font-medium text-ink-200">Recent telemetry</h2>
         {!history || history.points.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-sky-300 bg-white/60 p-6 text-center text-xs text-ink-400">
+          <p className="rounded-xl border border-dashed border-sky-300 bg-surface-2/70 p-6 text-center text-xs text-ink-400">
             No telemetry recorded yet.
           </p>
         ) : (
@@ -227,10 +249,29 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
   );
 }
 
-function InfoPanel({ title, children }: { title: string; children: React.ReactNode }) {
+function InfoPanel({
+  title,
+  tone = "runtime",
+  dotClass,
+  children,
+}: {
+  title: string;
+  tone?: "identity" | "connectivity" | "runtime";
+  dotClass?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
-      <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-ink-300">{title}</h3>
+    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+      <h3
+        className={`mb-3 flex items-center gap-2 text-xs uppercase tracking-wider ${
+          tone === "identity" ? "font-semibold text-ink-100" : "font-medium text-ink-300"
+        }`}
+      >
+        {tone === "connectivity" && dotClass && (
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotClass}`} />
+        )}
+        {title}
+      </h3>
       <dl className="space-y-2">{children}</dl>
     </div>
   );
@@ -274,7 +315,7 @@ function EnvironmentSelector({ host, onChanged }: { host: Host; onChanged: () =>
       Environment
       <select
         aria-label="Environment"
-        className="rounded-lg border border-sky-200 bg-white p-1.5 text-xs text-ink-100"
+        className="nimbus-control rounded-lg border border-sky-300 bg-surface-1 p-1.5 text-xs text-ink-100"
         value={value}
         disabled={busy || host.is_revoked}
         onChange={(e) => void change(e.target.value as "PRIVATE" | "PUBLIC-CLOUD")}
@@ -282,7 +323,7 @@ function EnvironmentSelector({ host, onChanged }: { host: Host; onChanged: () =>
         <option value="PRIVATE">PRIVATE</option>
         <option value="PUBLIC-CLOUD">PUBLIC-CLOUD</option>
       </select>
-      {error && <span role="alert" className="text-signal-bad">{error}</span>}
+      {error && <span role="alert" className="text-red-700">{error}</span>}
     </label>
   );
 }
@@ -298,11 +339,11 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 
 function HistoryTable({ points }: { points: { recorded_at: string; cpu_percent: number; memory_used_percent: number; disk_used_percent: number }[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-sky-100 bg-white/90">
+    <div className="overflow-x-auto rounded-xl border border-sky-300 bg-surface-3/80">
       <table className="min-w-full text-sm">
         <thead>
-          <tr className="border-b border-sky-100 bg-sky-50/70 text-left text-xs uppercase tracking-wider text-ink-400">
-            <th className="px-4 py-2 font-medium">Time (UTC)</th>
+          <tr className="border-b border-sky-300 bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
+            <th className="px-4 py-2 font-medium">Time (UTC + WIB)</th>
             <th className="px-4 py-2 font-medium">CPU</th>
             <th className="px-4 py-2 font-medium">RAM</th>
             <th className="px-4 py-2 font-medium">Disk</th>
@@ -310,8 +351,8 @@ function HistoryTable({ points }: { points: { recorded_at: string; cpu_percent: 
         </thead>
         <tbody>
           {points.map((p) => (
-            <tr key={p.recorded_at} className="border-b border-sky-100 last:border-0 font-mono text-xs">
-              <td className="px-4 py-2 text-ink-300">{formatUtcTime(p.recorded_at)}</td>
+            <tr key={p.recorded_at} className="border-b border-sky-300 last:border-0 font-mono text-xs">
+              <td className="px-4 py-2 text-ink-300">{formatTimestamp(p.recorded_at)}</td>
               <td className="px-4 py-2 text-ink-100">{p.cpu_percent.toFixed(1)}%</td>
               <td className="px-4 py-2 text-ink-100">{p.memory_used_percent.toFixed(1)}%</td>
               <td className="px-4 py-2 text-ink-100">{p.disk_used_percent.toFixed(1)}%</td>

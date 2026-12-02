@@ -13,7 +13,8 @@ import type { HealthResponse, ReadinessResponse } from "../api/types";
 import { useSession } from "../auth/Session";
 import { CopyField } from "../ui/CopyField";
 import { Button } from "../ui/Button";
-import { formatUtcTime } from "../lib/format";
+import { formatTimestamp } from "../lib/format";
+import { displayBuild } from "../lib/buildInfo";
 
 const UNIT_PATHS = [
   { label: "API unit example", value: "deploy/examples/systemd/nimbusops-api.service.example" },
@@ -97,12 +98,12 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+        <h1 className="nimbus-title text-lg font-semibold tracking-tight text-ink-100">Settings</h1>
         <p className="text-sm text-ink-400">Your account, control-plane health, and deployment reference.</p>
       </div>
 
-      <section aria-labelledby="account-title" className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
-        <h2 id="account-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+      <section aria-labelledby="account-title" className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+        <h2 id="account-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
           Account
         </h2>
         <div data-testid="settings-account" className="flex flex-wrap items-center gap-4">
@@ -126,15 +127,15 @@ export default function Settings() {
           )}
         </div>
         {(signOutError || session?.error) && (
-          <p role="alert" className="text-xs text-signal-warn">
+          <p role="alert" className="text-xs text-amber-800">
             {signOutError || session?.error}
           </p>
         )}
       </section>
 
-      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
+      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="control-plane-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+          <h2 id="control-plane-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
             Control plane
           </h2>
           <Button type="button" variant="secondary" size="sm" loading={loading} onClick={() => void check()}>
@@ -143,7 +144,7 @@ export default function Settings() {
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-signal-bad">
+          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -153,7 +154,7 @@ export default function Settings() {
         {degraded ? (
           <div
             data-testid="readiness-degraded"
-            className="space-y-3 rounded-lg border border-signal-warn/40 bg-signal-warn/10 p-4 text-sm text-signal-warn"
+            className="space-y-3 rounded-lg border border-signal-warn/40 bg-signal-warn/10 p-4 text-sm text-amber-800"
           >
             <p className="font-semibold">Control plane degraded</p>
             <p className="text-xs text-ink-300">
@@ -191,21 +192,21 @@ export default function Settings() {
           <Fact label="Status" value={health?.status ?? "unknown"} />
           <Fact label="Database" value={health?.database ?? readiness?.database ?? "unknown"} />
           <Fact label="Version" value={health?.version ?? readiness?.version ?? "unknown"} />
-          <Fact label="Build" value={health?.build ?? "unknown"} />
+          <Fact label="Build" value={displayBuild(health?.build, health?.branch)} />
           <Fact label="Probe latency" value={latencyMs !== null ? `${latencyMs} ms` : "unknown"} />
-          <Fact label="Last check" value={checkedAt ? formatUtcTime(checkedAt) : "never"} />
+          <Fact label="Last check" value={checkedAt ? formatTimestamp(checkedAt) : "never"} />
         </dl>
         {health?.server_time && (
-          <p className="text-[11px] text-ink-400">Server time {formatUtcTime(health.server_time)}</p>
+          <p className="text-[11px] text-ink-400">Server time {formatTimestamp(health.server_time)}</p>
         )}
       </section>
 
       <section
         data-testid="deployment-reference"
         aria-labelledby="deployment-title"
-        className="space-y-4 rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm"
+        className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
       >
-        <h2 id="deployment-title" className="text-sm font-semibold uppercase tracking-wider text-ink-300">
+        <h2 id="deployment-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
           Deployment reference
         </h2>
         <p className="text-xs text-ink-400">
@@ -237,7 +238,7 @@ export default function Settings() {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-sky-100 bg-white/70 p-3">
+    <div className="rounded-xl border border-sky-300 bg-surface-1/80 p-3">
       <dt className="text-[11px] uppercase tracking-wider text-ink-400">{label}</dt>
       <dd className="mt-1 truncate font-mono text-ink-100" title={value}>
         {value}

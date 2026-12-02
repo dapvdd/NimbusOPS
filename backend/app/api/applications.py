@@ -60,7 +60,7 @@ def _op_response(db: Session, dep, op, dedup: bool) -> DeployResponse:
         template_key=dep.template_key,
         status=op.status,
         container_name=dep.container_name,
-        app_url=svc.app_url_for(tmpl, host.hostname if host else None),
+        app_url=svc.probe_url_for(tmpl),
         deduplicated=dedup,
         op_type=op.op_type,
     )

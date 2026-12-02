@@ -3,7 +3,7 @@ import { api, ApiFailure } from "../../api/client";
 import type { Host } from "../../api/types";
 import { Button } from "../../ui/Button";
 import { CopyField } from "../../ui/CopyField";
-import { formatUtcTime } from "../../lib/format";
+import { formatTimestamp } from "../../lib/format";
 
 /** Keep a callback in a ref so effects never re-fire on identity changes. */
 function useLatest<T>(value: T) {
@@ -75,7 +75,7 @@ export function RotateCredentialDialog({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
       <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg space-y-4">
-        <h2 id="rotate-dialog-title" className="text-xl font-semibold text-ink-50">
+        <h2 id="rotate-dialog-title" className="nimbus-heading text-xl font-semibold text-ink-50">
           Rotate Agent Credential
         </h2>
 
@@ -87,7 +87,7 @@ export function RotateCredentialDialog({
         )}
 
         {error && (
-          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-signal-bad">
+          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -108,11 +108,11 @@ export function RotateCredentialDialog({
               value={issued.token}
             />
 
-            <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-xs text-ink-300 space-y-1">
+            <div className="rounded-lg border border-sky-300 bg-surface-3/70 p-3 text-xs text-ink-300 space-y-1">
               <p data-testid="grace-deadline" className="font-medium text-ink-200">
-                Grace ends {formatUtcTime(issued.graceUntil)} — update the agent before then.
+                Grace ends {formatTimestamp(issued.graceUntil)}: update the agent before then.
               </p>
-              <p className="text-signal-warn">
+              <p className="text-amber-800">
                 Hard warning: The agent must be updated with this new token before grace expires, or its access will be permanently lost and require re-enrollment.
               </p>
             </div>
@@ -275,7 +275,7 @@ export function ReenrollDialog({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
       <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg space-y-4">
-        <h2 id="reenroll-dialog-title" className="text-xl font-semibold text-ink-50">
+        <h2 id="reenroll-dialog-title" className="nimbus-heading text-xl font-semibold text-ink-50">
           Re-enroll Host {host.hostname}
         </h2>
 
@@ -287,13 +287,13 @@ export function ReenrollDialog({
         )}
 
         {error && (
-          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-signal-bad">
+          <div role="alert" className="rounded-lg border border-signal-bad/40 bg-signal-bad/10 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
         {activeTokenConflict && (
-          <div className="space-y-3 rounded-lg border border-signal-warn/40 bg-signal-warn/10 p-4 text-xs text-signal-warn">
+          <div className="space-y-3 rounded-lg border border-signal-warn/40 bg-signal-warn/10 p-4 text-xs text-amber-800">
             <p className="font-semibold text-sm">An active token already exists</p>
             <p className="text-ink-300">{activeTokenConflict}</p>
             <Button
@@ -311,7 +311,7 @@ export function ReenrollDialog({
         {issued && !enrolledSuccess && (
           <div className="space-y-4">
             <div className="rounded-lg border border-signal-info/40 bg-signal-info/10 p-4 text-xs text-ink-200 space-y-2">
-              <p className="font-semibold text-sm text-signal-info">
+              <p className="font-semibold text-sm text-sky-800">
                 Bootstrap Token — shown ONCE.
               </p>
               <p className="text-ink-300">
@@ -326,7 +326,7 @@ export function ReenrollDialog({
 
             <div className="flex items-center gap-2 text-xs text-ink-400">
               <div className="h-2 w-2 animate-pulse rounded-full bg-signal-warn" />
-              <span>Waiting for agent to connect… (expires {formatUtcTime(issued.expiresAt)})</span>
+              <span>Waiting for agent to connect… (expires {formatTimestamp(issued.expiresAt)})</span>
             </div>
           </div>
         )}
@@ -334,7 +334,7 @@ export function ReenrollDialog({
         {enrolledSuccess && (
           <div
             data-testid="reenroll-success"
-            className="space-y-3 rounded-lg border border-signal-good/40 bg-signal-good/10 p-4 text-sm text-signal-good"
+            className="space-y-3 rounded-lg border border-signal-good/40 bg-signal-good/10 p-4 text-sm text-emerald-700"
           >
             <p className="font-semibold">Host successfully re-enrolled!</p>
             <p className="text-xs text-ink-300">

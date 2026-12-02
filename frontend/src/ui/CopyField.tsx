@@ -50,9 +50,9 @@ export function CopyField({ value, label, secret = false, className = "" }: Copy
         </button>
       </div>
       <div aria-live="polite" className="h-4">
-        {copyError && <p role="alert" className="text-xs text-signal-bad">{copyError}</p>}
+        {copyError && <p role="alert" className="text-xs text-red-700">{copyError}</p>}
         {copied && (
-          <p role="status" className="text-xs text-signal-ok">
+          <p role="status" className="text-xs text-emerald-700">
             Copied to clipboard.
           </p>
         )}

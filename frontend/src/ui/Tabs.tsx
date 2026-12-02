@@ -37,7 +37,7 @@ export function Tabs({ tabs, defaultTab, className = "" }: TabsProps) {
               onClick={() => setActiveTab(tab.id)}
               className={`border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-info ${
                 isSelected
-                  ? "border-signal-info text-signal-info"
+                  ? "border-signal-info text-sky-800"
                   : "border-transparent text-ink-400 hover:text-ink-200"
               }`}
             >

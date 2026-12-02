@@ -10,7 +10,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANTS = {
   primary: "bg-sky-600 text-white font-semibold hover:bg-sky-700 border border-sky-600 focus-visible:outline-sky-500",
-  secondary: "bg-white text-ink-100 hover:bg-sky-50 border border-border-strong",
+  secondary: "nimbus-quiet-button bg-surface-1 text-ink-100 hover:bg-sky-50 border border-border-strong",
   danger: "bg-signal-bad text-white font-semibold hover:bg-red-500 border border-signal-bad",
   ghost: "bg-transparent text-ink-200 hover:text-ink-100 hover:bg-sky-50 border border-transparent",
 };
