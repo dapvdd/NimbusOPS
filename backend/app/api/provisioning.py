@@ -22,6 +22,8 @@ from ..provisioning.ssh import (
 from ..provisioning.registration import (
     host_key_fingerprint, profiles, register_target, unregister_target,
 )
+from ..provisioning.runner import pin_status
+from ..provisioning.transport import prepare_transport
 from ..services.provisioning import (
     confirm_plan,
     confirmation_hash,
@@ -78,6 +80,11 @@ def inspect_target(
         plan = save_plan(db, op.id, target, facts)
     except ValueError:
         raise HTTPException(409, "EXISTING_IDENTITY_OR_BINDING") from None
+    return setup_plan_payload(target, facts, plan)
+
+
+def setup_plan_payload(target: Target, facts: dict[str, str], plan: Any) -> dict[str, Any]:
+    """Shape shared by explicit preflight and auto-preflight readiness."""
     return {
         "target_id": target.id,
         "facts": facts,
@@ -190,9 +197,47 @@ def profile_host_key(
     return found
 
 
+# Ephemeral, per-process results of transport/preflight prep run at registration.
+# Bounded so a long-lived backend cannot accumulate arbitrary target ids.
+_REGISTRATION_READINESS: dict[str, dict[str, Any]] = {}
+_READINESS_LIMIT = 64
+
+
+def _remember_readiness(target_id: str, value: dict[str, Any]) -> None:
+    if target_id not in _REGISTRATION_READINESS and len(_REGISTRATION_READINESS) >= _READINESS_LIMIT:
+        _REGISTRATION_READINESS.pop(next(iter(_REGISTRATION_READINESS)))
+    _REGISTRATION_READINESS[target_id] = value
+
+
+def _run_registration_readiness(
+    db: Session, op: Operator, target: Target, profile_id: str
+) -> dict[str, Any]:
+    """Best-effort zero-touch prep; every step is reported, none is assumed."""
+    readiness: dict[str, Any] = {}
+    try:
+        profile = profiles().get(profile_id) or {}
+        start = os.environ.get("NIMBUSOPS_TUNNELS_ENABLED") == "1"
+        readiness["transport"] = prepare_transport(target, profile, start=start)
+    except Exception:  # noqa: BLE001 - registration already persisted
+        readiness["transport"] = {"state": "FAILED", "code": "TRANSPORT_PREP_FAILED"}
+    if os.environ.get("NIMBUSOPS_AUTO_PREFLIGHT") == "1":
+        try:
+            facts = preflight(target)
+            plan = save_plan(db, op.id, target, facts)
+            readiness["preflight"] = {"state": "READY", **setup_plan_payload(target, facts, plan)}
+        except ValueError:
+            db.rollback()
+            readiness["preflight"] = {"state": "FAILED", "code": "PREFLIGHT_REJECTED"}
+        except Exception:  # noqa: BLE001 - SSH/DB failure must not undo registration
+            db.rollback()
+            readiness["preflight"] = {"state": "FAILED", "code": "PREFLIGHT_UNAVAILABLE"}
+    return readiness
+
+
 @router.post("/targets", status_code=201)
 def add_target(req: RegisterTargetRequest,
-               op: Annotated[Operator, Depends(admin)]) -> dict[str, str]:
+               op: Annotated[Operator, Depends(admin)],
+               db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
     metadata = req.model_dump(exclude={"profile_id"})
     metadata["address"] = str(req.address)
     if metadata.get("ca_bundle") is None:
@@ -205,7 +250,36 @@ def add_target(req: RegisterTargetRequest,
         raise HTTPException(409, str(exc) if str(exc) in allowed else "TARGET_POLICY_INVALID") from None
     except OSError:
         raise HTTPException(503, "TARGET_POLICY_NOT_WRITABLE") from None
+    _remember_readiness(target.id, _run_registration_readiness(db, op, target, req.profile_id))
     return {"id": target.id, "hostname": target.hostname, "address": target.address}
+
+
+@router.get("/targets/{target_id}/readiness")
+def target_readiness(
+    target_id: str,
+    op: Annotated[Operator, Depends(admin)],
+) -> dict[str, Any]:
+    """Transport and auto-preflight outcome for a target registered this process."""
+    readiness = _REGISTRATION_READINESS.get(target_id)
+    if readiness is None:
+        raise HTTPException(404, "REGISTRATION_READINESS_NOT_FOUND")
+    return readiness
+
+
+@router.get("/targets/{target_id}/runner")
+def target_runner(
+    target_id: str,
+    op: Annotated[Operator, Depends(admin)],
+) -> dict[str, Any]:
+    """Read-only hash-pin status; never writes the target-side runner."""
+    target = configured_targets().get(target_id)
+    if target is None:
+        raise HTTPException(404, "TARGET_NOT_AUTHORIZED")
+    origin = os.environ.get("NIMBUSOPS_PROVISIONING_ORIGIN", "")
+    try:
+        return pin_status(target, origin)
+    except Exception:  # noqa: BLE001 - surface drift, never leak SSH detail
+        raise HTTPException(503, "RUNNER_STATUS_UNAVAILABLE") from None
 
 
 _ACTIVE_JOB_STATES = ("PENDING", "VALIDATING", "RUNNING", "VERIFYING")
