@@ -15,14 +15,14 @@ export default function ServerDetail() {
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Server views" className="flex flex-wrap gap-2 border-b border-sky-100 pb-3">
+      <div role="tablist" aria-label="Server views" className="flex flex-wrap gap-2 border-b border-sky-300 pb-3">
         {["Overview", "Monitoring", "Deployments", "Activity"].map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={tab === t}
             onClick={() => setParams({ tab: t })}
-            className={`rounded-lg px-4 py-2 ${tab === t ? "bg-signal-info/15 text-signal-info" : "text-ink-300"}`}
+            className={`rounded-lg px-4 py-2 ${tab === t ? "bg-signal-info/15 text-sky-800" : "text-ink-300"}`}
           >
             {t}
           </button>

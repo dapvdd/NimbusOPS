@@ -169,6 +169,39 @@ describe("Overview", () => {
     expect(screen.getByTestId("count-offline")).toHaveTextContent("1");
     expect(screen.getByTestId("count-online")).toHaveTextContent("0");
   });
+
+  it("renders an offline host's fleet metrics as last known, never live", async () => {
+    const offHost = { ...hostOnline, status: "OFFLINE" };
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ hosts: [offHost], count: 1 })));
+    render(
+      <MemoryRouter>
+        <Overview />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getAllByText("web-01").length).toBeGreaterThanOrEqual(1));
+    const values = screen.getAllByTestId("metric-value");
+    expect(values).toHaveLength(3);
+    for (const value of values) expect(value).toHaveTextContent("—");
+    expect(screen.getAllByText(/last known/i).length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText("23.4%")).not.toBeInTheDocument();
+  });
+
+  it("shows heartbeat age as its own fleet column", async () => {
+    const noHeartbeat = { ...hostOnline, id: "h-2", hostname: "no-beat", last_seen_at: null, last_telemetry_at: null, latest_metrics: null };
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ hosts: [hostOnline, noHeartbeat], count: 2 })));
+    render(
+      <MemoryRouter>
+        <Overview />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getAllByTestId("fleet-row").length).toBe(2));
+    expect(screen.getByText("Heartbeat age")).toBeInTheDocument();
+    const cells = screen.getAllByTestId("heartbeat-age");
+    expect(cells).toHaveLength(2);
+    // Fleet rows sort by hostname: "no-beat" before "web-01".
+    expect(cells[0]).toHaveTextContent("—");
+    expect(cells[1]).toHaveTextContent(/ago/);
+  });
 });
 
 describe("Overview dashboard", () => {
@@ -217,6 +250,54 @@ describe("Overview dashboard", () => {
     await waitFor(() => expect(screen.getByTestId("needs-attention")).toBeInTheDocument());
     const link = screen.getByTestId("needs-attention").querySelector("a")!;
     expect(link).toHaveAttribute("href", "/servers/h-rev");
+  });
+
+  it("gives each attention row its own reason, heartbeat age, and next action", async () => {
+    const azure = {
+      ...hostOnline,
+      id: "h-azure",
+      hostname: "nimbusops",
+      status: "OFFLINE",
+      environment: "PUBLIC-CLOUD",
+      agent_mode: "telemetry-only",
+      last_seen_at: "2026-11-30T08:44:04Z",
+      last_telemetry_at: "2026-11-30T08:44:04Z",
+    };
+    const demo2 = {
+      ...hostOnline,
+      id: "h-demo2",
+      hostname: "ubuntuserver-demo2",
+      status: "OFFLINE",
+      environment: "PRIVATE",
+      agent_mode: "telemetry-only",
+      last_seen_at: "2026-11-30T08:44:04Z",
+      last_telemetry_at: "2026-11-30T08:44:04Z",
+    };
+    vi.stubGlobal("fetch", routeFetch({ hosts: [azure, demo2] }));
+    render(<MemoryRouter><Overview /></MemoryRouter>);
+    const list = await screen.findByTestId("needs-attention");
+    expect(list).toHaveTextContent(/nimbusops/i);
+    expect(list).toHaveTextContent(/ubuntuserver-demo2/i);
+    expect(list).toHaveTextContent(/Last heartbeat .* ago \(2026-11-30 08:44:04 UTC \(15:44:04 WIB\)\)/);
+    expect(list).toHaveTextContent("Next action: Check agent service");
+    expect(list).toHaveTextContent("Next action: Start the VM if stopped, then check heartbeat");
+    const links = list.querySelectorAll("a");
+    expect(links[0]).toHaveAttribute("href", "/servers/h-azure");
+    expect(links[1]).toHaveAttribute("href", "/servers/h-demo2");
+  });
+
+  it("shows fleet counts as one strip and makes Needs attention the hero", async () => {
+    vi.stubGlobal("fetch", routeFetch({ hosts: [hostOnline, revoked] }));
+    render(<MemoryRouter><Overview /></MemoryRouter>);
+    const summary = await screen.findByTestId("fleet-summary");
+    expect(summary).toHaveTextContent(/2 registered/);
+    expect(summary).toHaveTextContent(/1 online/);
+    expect(summary).toHaveTextContent(/1 revoked/);
+    expect(screen.getByTestId("count-online")).toHaveTextContent("1");
+    expect(screen.getByTestId("count-revoked")).toHaveTextContent("1");
+    const list = screen.getByTestId("needs-attention");
+    expect(list.className).toMatch(/border-amber-300/);
+    expect(screen.getByTestId("attention-count")).toHaveTextContent("1");
   });
 
   it("renders real recent operations with status and error code", async () => {
@@ -363,6 +444,56 @@ describe("HostDetail", () => {
     expect(screen.getByText("Reporting")).toBeInTheDocument();
   });
 
+  it("orders identity and connectivity before resources, Docker gate third", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/metrics")) return jsonResponse({ host_id: "h-1", points: [], count: 0 });
+      if (String(url).includes("/events")) return jsonResponse({ events: [], count: 0 });
+      return jsonResponse(hostOnline);
+    }));
+    render(
+      <MemoryRouter>
+        <HostDetail />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "web-01" })).toBeInTheDocument());
+    const host = screen.getByRole("heading", { name: "Host" });
+    const connectivity = screen.getByRole("heading", { name: "Connectivity" });
+    const resources = screen.getByRole("heading", { name: "Resources" });
+    const docker = screen.getByRole("heading", { name: "Docker · web-01" });
+    const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(before(host, connectivity)).toBe(true);
+    expect(before(connectivity, resources)).toBe(true);
+    expect(before(resources, docker)).toBe(true);
+  });
+
+  it("shows stale metrics as last known with a real next action, never Normal", async () => {
+    const staleHost = {
+      ...hostOnline,
+      status: "OFFLINE",
+      environment: "PUBLIC-CLOUD",
+      agent_mode: "telemetry-only",
+      last_seen_at: "2026-11-30T08:44:04Z",
+      last_telemetry_at: "2026-11-30T08:44:04Z",
+      latest_metrics: { ...hostOnline.latest_metrics, recorded_at: "2026-11-30T08:44:04Z" },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/metrics")) return jsonResponse({ host_id: "h-1", points: [], count: 0 });
+      if (String(url).includes("/events")) return jsonResponse({ events: [], count: 0 });
+      return jsonResponse(staleHost);
+    }));
+    render(
+      <MemoryRouter>
+        <HostDetail />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "web-01" })).toBeInTheDocument());
+    expect(screen.getAllByText("Last known").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(/2026-11-30 08:44:04 UTC \(15:44:04 WIB\)/).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText("Not reporting")).toBeInTheDocument();
+    expect(screen.getByText("Check agent service")).toBeInTheDocument();
+    expect(screen.queryByText("Normal")).not.toBeInTheDocument();
+  });
+
   it("shows never for a host that has not reported", async () => {
     const silent = {
       ...hostOnline,
@@ -408,7 +539,7 @@ describe("HostDetail", () => {
     expect(screen.getByText("Unknown")).toBeInTheDocument();
   });
 
-  it("revoked host shows 'Credential revoked — re-enroll required'", async () => {
+  it("revoked host shows 'Credential revoked: re-enroll required'", async () => {
     const revokedHost = {
       ...hostOnline,
       status: "REVOKED",
@@ -426,7 +557,7 @@ describe("HostDetail", () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole("heading", { name: "web-01" })).toBeInTheDocument());
-    expect(screen.getByText("Credential revoked — re-enroll required")).toBeInTheDocument();
+    expect(screen.getByText("Credential revoked: re-enroll required")).toBeInTheDocument();
   });
 
   it("agent_mode=null renders 'not reported'", async () => {

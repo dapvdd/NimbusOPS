@@ -33,7 +33,7 @@ function setup(state = "EXITED") {
     } else if (method === "POST") body = { operation_id: "admitted-operation-123", deployment_id: "d-1", host_id: "h-1", status: "QUEUED" };
     else if (url.endsWith("/templates")) body = { templates: [{ key: "nginx-demo", name: "Nginx", image: "nginx" }] };
     else if (url.endsWith("/hosts")) body = { hosts: [{ id: "h-1", hostname: "test-host", status: "ONLINE" }] };
-    else body = { applications: [{ deployment_id: "d-1", host_id: "h-1", hostname: "test-host", template_key: "nginx-demo", container_name: "demo", container_state: state, app_url: "http://example.test", last_operation: null }], count: 1 };
+    else body = { applications: [{ deployment_id: "d-1", host_id: "h-1", hostname: "test-host", template_key: "nginx-demo", container_name: "demo", container_state: state, app_url: "http://example.test", probe_url: "http://example.test", last_operation: null }], count: 1 };
     return { ok: true, status: 200, json: async () => body };
   }));
   const view = render(<Applications selectedHostId="h-1" />);
@@ -261,6 +261,7 @@ const runningApp = {
   template_key: "nginx-demo",
   container_name: "nimbusops-nginx-demo-abc12345",
   app_url: "http://localhost:18080/",
+  probe_url: "http://localhost:18080/",
   last_operation: {
     id: "op-1",
     deployment_id: "dep-1",
@@ -313,9 +314,69 @@ describe("Applications — rendering", () => {
     expect(row).toHaveTextContent("Deploy succeeded");
     expect(row).toHaveTextContent("Container: Running");
     expect(row).toHaveTextContent(httpOk === null ? "Last HTTP probe: No result" : `Last HTTP probe: ${httpOk ? "Passed" : "Failed"}`);
-    if (httpOk !== null) expect(row).toHaveTextContent("probe time unavailable");
+    if (httpOk !== null) expect(row).toHaveTextContent("2026-11-08 10:01:00 UTC (17:01:00 WIB)");
+    expect(row).not.toHaveTextContent("probe time unavailable");
     expect(row).not.toHaveTextContent("HTTP check failing");
     expect(row).not.toHaveTextContent("application responding");
+  });
+
+  it("marks a probe UNVERIFIED when no probe time was recorded", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({ applications: [{ ...runningApp, reported_at: null }], count: 1 }));
+    }));
+    renderView();
+    const row = await screen.findByTestId("app-row");
+    expect(row).toHaveTextContent("Last HTTP probe: UNVERIFIED (no probe time recorded)");
+    expect(row).not.toHaveTextContent("Last HTTP probe: Passed");
+  });
+
+  it("shows a distinct probe URL per deployment, never one shared host URL", async () => {
+    const whoamiApp = {
+      ...runningApp,
+      deployment_id: "dep-2",
+      template_key: "traefik-whoami",
+      container_name: "nimbusops-traefik-whoami-abc12345",
+      app_url: "http://localhost:18081/",
+      probe_url: "http://localhost:18081/",
+    };
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+      if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+      return Promise.resolve(jsonResponse({ applications: [runningApp, whoamiApp], count: 2 }));
+    }));
+    renderView();
+    const rows = await screen.findAllByTestId("app-row");
+    expect(rows).toHaveLength(2);
+    const nginxLink = within(rows[0]).getByRole("link", { name: "http://localhost:18080/" });
+    const whoamiLink = within(rows[1]).getByRole("link", { name: "http://localhost:18081/" });
+    expect(nginxLink).toHaveAttribute("href", "http://localhost:18080/");
+    expect(whoamiLink).toHaveAttribute("href", "http://localhost:18081/");
+    expect(nginxLink.getAttribute("href")).not.toBe(whoamiLink.getAttribute("href"));
+  });
+
+  it("explains an unverified deployment admission with a read-only remedy", async () => {
+    const { requests, lookup } = setup("EXITED");
+    fireEvent.click(await screen.findByRole("button", { name: "Deploy" }));
+    expect(await screen.findByText("admitted-operation-123")).toBeInTheDocument();
+    const row = screen.getByTestId("app-row");
+    expect(within(row).getByText(/Deployment admission is unverified/)).toBeInTheDocument();
+    expect(within(row).getByText(/Missing check:/)).toBeInTheDocument();
+    expect(within(row).getByText(/Only the ADMIN operator/)).toBeInTheDocument();
+    expect(within(row).getByText(/Next step: recheck the operation/)).toBeInTheDocument();
+    const activityLink = within(row).getByRole("link", { name: /view in activity/i });
+    expect(activityLink).toHaveAttribute("href", "/activity");
+    const start = within(row).getByRole("button", { name: "Start" });
+    expect(start).toBeDisabled();
+    expect(start).toHaveAttribute("title", expect.stringMatching(/deployment admission is unverified/i));
+    const recheck = within(row).getByRole("button", { name: /recheck deployment operation/i });
+    expect(recheck).toBeEnabled();
+    lookup(false, "SUCCEEDED");
+    fireEvent.click(recheck);
+    await waitFor(() => expect(screen.queryByText(/Deployment admission is unverified/)).not.toBeInTheDocument());
+    expect(requests.filter(r => r.method === "POST")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
   });
 
   it("shows the exact HTTP status when the agent reports one", async () => {

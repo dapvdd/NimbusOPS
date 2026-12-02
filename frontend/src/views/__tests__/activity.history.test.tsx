@@ -56,10 +56,10 @@ it("filters by status", async () => {
   );
   render(<MemoryRouter><Activity /></MemoryRouter>);
   await screen.findByText("op-1");
-  fireEvent.click(screen.getByRole("button", { name: "FAILED" }));
+  fireEvent.click(screen.getByRole("button", { name: /^FAILED/ }));
   await screen.findByText("op-2");
   expect(screen.queryByText("op-1")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "ALL" }));
+  fireEvent.click(screen.getByRole("button", { name: /^ALL/ }));
   expect(await screen.findByText("op-1")).toBeInTheDocument();
 });
 

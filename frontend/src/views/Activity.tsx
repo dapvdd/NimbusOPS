@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Operation } from "../api/types";
-import { formatUtcTime } from "../lib/format";
+import { formatTimestamp } from "../lib/format";
 
 const STATUSES = ["ALL", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"] as const;
 type StatusFilter = (typeof STATUSES)[number];
@@ -16,6 +16,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [statusCounts, setStatusCounts] = useState<Partial<Record<StatusFilter, number>>>({});
   const requestVersion = useRef(0);
 
   const load = useCallback(
@@ -54,9 +55,34 @@ export default function Activity({ hostId }: { hostId?: string }) {
     return () => { requestVersion.current += 1; };
   }, [load]);
 
+  // Pill counts come from the server (limit=1 reads only the total), one
+  // parallel request per status. A failed count request leaves that pill
+  // without a number; a count is never guessed or zero-filled.
+  useEffect(() => {
+    let alive = true;
+    void Promise.allSettled(
+      STATUSES.map(async (s) => {
+        const data = await api.listOperations({
+          ...(hostId ? { host_id: hostId } : {}),
+          ...(s === "ALL" ? {} : { status: s }),
+          limit: 1,
+        });
+        return [s, data.total] as const;
+      }),
+    ).then((results) => {
+      if (!alive) return;
+      const next: Partial<Record<StatusFilter, number>> = {};
+      for (const r of results) {
+        if (r.status === "fulfilled" && typeof r.value[1] === "number") next[r.value[0]] = r.value[1];
+      }
+      setStatusCounts(next);
+    });
+    return () => { alive = false; };
+  }, [hostId]);
+
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-semibold">Activity</h1>
+      <h1 className="nimbus-title text-3xl font-semibold text-ink-100">Activity</h1>
       <p className="text-sm text-ink-300">
         Operation history from the control server, newest first.
         {hostId ? " Filtered to the selected host." : ""}
@@ -74,6 +100,9 @@ export default function Activity({ hostId }: { hostId?: string }) {
             }`}
           >
             {s}
+            {statusCounts[s] !== undefined && (
+              <span className="ml-1 font-mono">({statusCounts[s]})</span>
+            )}
           </button>
         ))}
       </div>
@@ -84,10 +113,10 @@ export default function Activity({ hostId }: { hostId?: string }) {
       )}
       {loading && <p role="status">Loading activity…</p>}
       {error && (
-        <div role="alert" className="text-signal-bad">
+        <div role="alert" className="text-red-700">
           <p>{error}</p>
           <button
-            className="mt-2 rounded-lg border border-border-strong bg-white px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
+            className="nimbus-quiet-button mt-2 rounded-lg border border-border-strong bg-surface-1 px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
             onClick={() => load(0)}
           >
             Retry
@@ -95,15 +124,30 @@ export default function Activity({ hostId }: { hostId?: string }) {
         </div>
       )}
       {!loading && !error && !ops.length && <p>No operations recorded for this filter.</p>}
-      {ops.map((o) => (
-        <article key={o.id} className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
-          <h2 className="font-mono text-sm">{o.id}</h2>
+      {ops.map((o, i) => (
+        <article
+          key={o.id}
+          data-testid={i === 0 ? "latest-operation" : undefined}
+          className={
+            i === 0
+              ? "rounded-2xl border-2 border-sky-500 bg-surface-3 p-4 shadow-sm"
+              : "rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+          }
+        >
+          <h2 className="nimbus-heading font-mono text-sm">
+            {o.id}
+            {i === 0 && (
+              <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 font-sans text-[11px] font-semibold text-sky-800">
+                Latest
+              </span>
+            )}
+          </h2>
           <p className="mt-2 font-mono text-sm">
             {o.op_type} ·{" "}
             <span
               className={
                 o.status === "FAILED"
-                  ? "text-signal-bad"
+                  ? "text-red-700"
                   : o.status === "SUCCEEDED"
                     ? "text-emerald-600"
                     : "text-ink-300"
@@ -111,10 +155,10 @@ export default function Activity({ hostId }: { hostId?: string }) {
             >
               {o.status}
             </span>{" "}
-            · {formatUtcTime(o.updated_at)}
+            · {formatTimestamp(o.updated_at)}
           </p>
           {o.error_message && (
-            <p className="mt-1 text-xs text-signal-bad">
+            <p className="mt-1 text-xs text-red-700">
               {o.error_code}: {o.error_message}
             </p>
           )}
@@ -122,7 +166,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
       ))}
       {!loading && !error && ops.length < total && (
         <button
-          className="rounded-lg border border-border-strong bg-white px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
+          className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1 text-sm text-ink-100 hover:bg-sky-50"
           disabled={loadingMore}
           onClick={() => load(ops.length)}
         >

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Host } from "../api/types";
+import { STATUS_META } from "../ui/StatusBadge";
 
 interface Item {
   id: string;
   name: string;
   status: Host["status"];
-  environment: string;
 }
 
 /** Host-aware server list inside the sidebar: real hosts from the API only. */
@@ -41,7 +41,6 @@ export function ServerList() {
         id: h.id,
         name: h.hostname,
         status: h.is_revoked || h.enrollment_status === "REVOKED" ? "REVOKED" : h.status,
-        environment: "REAL",
       })),
     [real],
   );
@@ -59,7 +58,7 @@ export function ServerList() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filter…"
-          className="mt-2 w-full rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-400"
+          className="nimbus-control mt-2 w-full rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-400"
         />
       </label>
       <ul className="mt-3 space-y-1">
@@ -87,7 +86,7 @@ export function ServerList() {
               />
               <span className="truncate">{item.name}</span>
               <span className="ml-auto shrink-0 rounded-full border border-sky-200 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-ink-400">
-                {item.environment}
+                {STATUS_META[item.status].label}
               </span>
             </Link>
           </li>

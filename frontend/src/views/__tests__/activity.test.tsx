@@ -30,3 +30,32 @@ it("filters history to the selected real host", async () => {
   expect(fetchMock.mock.calls.some(c => String(c[0]).includes("host_id=a"))).toBe(true);
   expect(screen.queryByText("op2")).not.toBeInTheDocument();
 });
+
+it("marks the newest operation and shows a count on each status pill", async () => {
+  const totals: Record<string, number> = { ALL: 3, QUEUED: 0, RUNNING: 1, SUCCEEDED: 1, FAILED: 1, UNKNOWN: 0 };
+  const fetchMock = vi.fn().mockImplementation((url: RequestInfo | URL) => {
+    const target = String(url);
+    const params = new URLSearchParams(target.split("?")[1] ?? "");
+    const status = params.get("status") ?? "ALL";
+    if (params.get("limit") === "1") {
+      return Promise.resolve({ ok: true, json: async () => ({ operations: [], total: totals[status] ?? 0 }) });
+    }
+    return Promise.resolve({ ok: true, json: async () => ({
+      operations: [
+        { id: "d3654f2f", deployment_id: "d-1", host_id: "a", op_type: "DEPLOY", status: "SUCCEEDED", created_at: "2026-12-01T11:43:35Z", updated_at: "2026-12-01T11:43:35Z", completed_at: "2026-12-01T11:43:35Z", result: null, error_code: null, error_message: null },
+        { id: "older-op", deployment_id: "d-1", host_id: "a", op_type: "START", status: "SUCCEEDED", created_at: "2026-11-29T05:18:23Z", updated_at: "2026-11-29T05:18:23Z", completed_at: null, result: null, error_code: null, error_message: null },
+      ],
+      total: 3,
+    }) });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Activity />);
+  const latest = await screen.findByTestId("latest-operation");
+  expect(latest).toHaveTextContent("d3654f2f");
+  expect(latest).toHaveTextContent("Latest");
+  expect(screen.queryByTestId("latest-operation")).not.toBeNull();
+  const allPill = await screen.findByRole("button", { name: /ALL/ });
+  expect(allPill).toHaveTextContent("(3)");
+  expect(await screen.findByRole("button", { name: /SUCCEEDED/ })).toHaveTextContent("(1)");
+  expect(await screen.findByRole("button", { name: /FAILED/ })).toHaveTextContent("(1)");
+});

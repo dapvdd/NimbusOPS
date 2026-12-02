@@ -27,6 +27,17 @@ export interface SetupContract {
   target_prerequisites: string[];
   docker: { default_enabled: boolean; note: string };
 }
+export interface RegistrationReadiness {
+  transport?: {
+    state: string; code?: string;
+    ca?: {state: string; code?: string};
+    tunnel?: {name?: string; state: string; code?: string};
+  };
+  preflight?: ({state: 'READY'} & SetupPlan) | {state: 'FAILED'; code: string};
+}
+export interface RunnerPinStatus {
+  mode: 'HASH_PINNED' | 'SUDO_N'; in_sync: boolean | null; code: string;
+}
 export interface RegisterTargetInput {
   hostname: string; address: string; port: number; username: string;
   profile_id: string; machine_id: string; instance?: string;
@@ -45,6 +56,10 @@ export const provisioning = {
   }),
   removeTarget: (id: string) => request<{id: string; hostname: string; address: string}>(
     `/provisioning/targets/${encodeURIComponent(id)}`, {method: 'DELETE'}),
+  readiness: (id: string) => request<RegistrationReadiness>(
+    `/provisioning/targets/${encodeURIComponent(id)}/readiness`),
+  runner: (id: string) => request<RunnerPinStatus>(
+    `/provisioning/targets/${encodeURIComponent(id)}/runner`),
   preflight: (target_id: string) => request<SetupPlan>('/provisioning/preflight', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target_id}),
   }),
@@ -56,4 +71,6 @@ export const provisioning = {
   job: (id: string) => request<SetupJob>(`/provisioning/jobs/${encodeURIComponent(id)}`),
   retry: (id: string) => request<{target_id: string}>(`/provisioning/jobs/${encodeURIComponent(id)}/retry`, {method: 'POST'}),
   reconcile: (id: string) => request<{target_id: string; next: string}>(`/provisioning/jobs/${encodeURIComponent(id)}/reconcile`, {method: 'POST'}),
+  approveAdminCancellation: (id: string) => request<{target_id: string; disposition: string}>(`/provisioning/jobs/${encodeURIComponent(id)}/administrative-cancellation`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reason: 'EXIT_RECORD_UNAVAILABLE'})}),
+  completeAdminCancellation: (id: string) => request<{target_id: string; disposition: string}>(`/provisioning/jobs/${encodeURIComponent(id)}/administrative-cancellation/completion`, {method: 'POST'}),
 };

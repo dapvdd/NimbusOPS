@@ -24,7 +24,7 @@ const HEALTH_OK = {
 const READY_OK = { ready: true, database: "ok", version: "0.1.0" };
 const READY_DEGRADED = { ready: false, database: "degraded", version: "0.1.0" };
 
-function stubApi(overrides: { ready?: () => ReturnType<typeof jsonResponse> } = {}) {
+function stubApi(overrides: { ready?: () => ReturnType<typeof jsonResponse>; health?: () => ReturnType<typeof jsonResponse> } = {}) {
   return vi.fn(async (url: string, _init?: RequestInit) => {
     const path = String(url);
     if (path.includes("/operators/me")) {
@@ -33,7 +33,7 @@ function stubApi(overrides: { ready?: () => ReturnType<typeof jsonResponse> } = 
     if (path.includes("/operators/session/csrf")) return jsonResponse({ csrf_token: "csrf-1" });
     if (path.includes("/operators/session/logout")) return jsonResponse({ ok: true });
     if (path.includes("/ready")) return overrides.ready ? overrides.ready() : jsonResponse(READY_OK);
-    if (path.includes("/health")) return jsonResponse(HEALTH_OK);
+    if (path.includes("/health")) return overrides.health ? overrides.health() : jsonResponse(HEALTH_OK);
     return jsonResponse({});
   });
 }
@@ -91,6 +91,15 @@ describe("Settings", () => {
     await screen.findByRole("alert");
     expect(screen.queryByTestId("readiness-ok")).not.toBeInTheDocument();
   });
+  it("never shows a bare unknown build", async () => {
+    vi.stubGlobal("fetch", stubApi({ health: () => jsonResponse({ ...HEALTH_OK, build: "unknown" }) }));
+    renderSettings();
+    const buildLabel = await screen.findByText("Build");
+    const buildValue = buildLabel.closest("div")?.querySelector("dd");
+    expect(buildValue).not.toHaveTextContent("unknown");
+    expect(buildValue?.textContent).toMatch(/\S/);
+  });
+
   it("renders the signed-in operator from the real session", async () => {
     vi.stubGlobal("fetch", stubApi());
     renderSettings();

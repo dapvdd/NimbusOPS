@@ -19,7 +19,7 @@ type WizardStep = "host" | "mode" | "token" | "install" | "verify";
 export default function Onboarding() {
   const [method, setMethod] = useState<'automatic' | 'manual'>('automatic');
   return <div className="space-y-6">
-    <h1 className="text-3xl font-semibold">Add Server</h1>
+    <h1 className="nimbus-title text-3xl font-semibold text-ink-100">Add Server</h1>
     <nav aria-label="Setup method" className="flex gap-3">
       <Button aria-pressed={method === 'automatic'} onClick={() => setMethod('automatic')}>Automatic Setup (recommended)</Button>
       <Button aria-pressed={method === 'manual'} onClick={() => setMethod('manual')}>Manual Bootstrap</Button>
@@ -232,14 +232,14 @@ export function ManualOnboarding() {
           <span>/</span>
           <span className="text-ink-100">Enroll server</span>
         </div>
-        <h1 className="text-2xl font-semibold text-ink-50">Enroll New Server</h1>
+        <h1 className="nimbus-title text-2xl font-semibold text-ink-50">Enroll New Server</h1>
         <p className="text-sm text-ink-300">
           Set up a persistent NimbusOps agent on physical or virtual Linux infrastructure.
         </p>
       </header>
 
       {/* Wizard Progress Bar */}
-      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-sky-100 pb-4 text-xs font-medium">
+      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-sky-300 pb-4 text-xs font-medium">
         {[
           { key: "host", label: "1. Host" },
           { key: "mode", label: "2. Mode" },
@@ -259,7 +259,7 @@ export function ManualOnboarding() {
               key={s.key}
               className={`flex items-center gap-2 ${
                 isActive
-                  ? "text-signal-info"
+                  ? "text-sky-800"
                   : isDone
                   ? "text-sky-700"
                   : "text-ink-400"
@@ -287,7 +287,7 @@ export function ManualOnboarding() {
         <Card className="p-6">
           <form onSubmit={handleHostSubmit} className="space-y-6">
             <div>
-              <h2 className="text-base font-semibold text-ink-100">Server Hostname</h2>
+              <h2 className="nimbus-heading text-base font-semibold text-ink-100">Server Hostname</h2>
               <p className="text-xs text-ink-300 mt-1">
                 Enter the exact hostname of the server you wish to enroll. It will be bound to the bootstrap token.
               </p>
@@ -306,13 +306,13 @@ export function ManualOnboarding() {
                   setFleetCheckError(null);
                 }}
                 placeholder="e.g. edge-router-01"
-                className="w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-ink-100 focus:border-sky-400 focus:outline-none"
+                className="nimbus-control w-full rounded-lg border border-sky-300 bg-surface-1 px-3 py-2 text-sm text-ink-100 focus:border-sky-400 focus:outline-none"
                 autoFocus
               />
             </Field>
 
             <Field id="ca-bundle" label="Private CA bundle path (optional)" hint="Target-local, root-controlled PEM file. Leave empty for default public CA trust. Supported by the verified telemetry-only installer.">
-              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-ink-100" />
+              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="nimbus-control w-full rounded-lg border border-sky-300 bg-surface-1 px-3 py-2 text-sm text-ink-100" />
             </Field>
             {!validCaBundle && <InlineAlert variant="bad" title="Invalid CA path">Use an absolute path without spaces, shell characters or parent traversal.</InlineAlert>}
 
@@ -332,7 +332,7 @@ export function ManualOnboarding() {
                   <div className="flex items-center gap-3 mt-2">
                     <Link
                       to={`/servers/${existingHost.id}`}
-                      className="text-xs font-semibold text-signal-warn hover:underline"
+                      className="text-xs font-semibold text-amber-800 hover:underline"
                     >
                       Open host
                     </Link>
@@ -372,7 +372,7 @@ export function ManualOnboarding() {
       {step === "mode" && (
         <Card className="p-6 space-y-6">
           <div>
-            <h2 className="text-base font-semibold text-ink-100">Select Agent Mode</h2>
+            <h2 className="nimbus-heading text-base font-semibold text-ink-100">Select Agent Mode</h2>
             <p className="text-xs text-ink-300 mt-1">
               Configure what capabilities the agent will run with on <strong className="font-mono">{hostname}</strong>.
             </p>
@@ -383,7 +383,7 @@ export function ManualOnboarding() {
               className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
                 mode === "telemetry-only"
                   ? "border-sky-500 bg-sky-50 shadow-sm"
-                  : "border-sky-200 bg-white hover:border-sky-300"
+                  : "border-sky-300 bg-surface-1 hover:border-sky-300"
               }`}
             >
               <div className="space-y-2">
@@ -411,7 +411,7 @@ export function ManualOnboarding() {
               className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
                 mode === "executor"
                   ? "border-sky-500 bg-sky-50 shadow-sm"
-                  : "border-sky-200 bg-white hover:border-sky-300"
+                  : "border-sky-300 bg-surface-1 hover:border-sky-300"
               }`}
             >
               <div className="space-y-2">
@@ -479,7 +479,7 @@ export function ManualOnboarding() {
       {step === "token" && tokenData && (
         <Card className="p-6 space-y-6">
           <div>
-            <h2 className="text-base font-semibold text-ink-100">Single-Use Bootstrap Token</h2>
+            <h2 className="nimbus-heading text-base font-semibold text-ink-100">Single-Use Bootstrap Token</h2>
             <p className="text-xs text-ink-300 mt-1">
               Token generated for <strong className="font-mono">{hostname}</strong>. Copy it now; it is kept only in memory and cannot be shown again.
             </p>
@@ -520,7 +520,7 @@ export function ManualOnboarding() {
       {step === "install" && (
         <Card className="p-6 space-y-6">
           <div>
-            <h2 className="text-base font-semibold text-ink-100">Run Agent On Host</h2>
+            <h2 className="nimbus-heading text-base font-semibold text-ink-100">Run Agent On Host</h2>
             <p className="text-xs text-ink-300 mt-1">
               Execute these commands on <strong className="font-mono">{hostname}</strong>. The bootstrap token is entered securely into a protected 0600 file.
             </p>
@@ -587,7 +587,7 @@ export function ManualOnboarding() {
         <Card className="p-6 space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-ink-100">Enrollment Status</h2>
+              <h2 className="nimbus-heading text-base font-semibold text-ink-100">Enrollment Status</h2>
               <p className="text-xs text-ink-300 mt-1">
                 {verificationError ? "Current status unknown for " : onboardingReady ? "Enrollment verified for " : tokenExpired ? "Enrollment expired for " : "Verification pending for "}
                 <strong className="font-mono">{hostname}</strong>.
@@ -620,7 +620,7 @@ export function ManualOnboarding() {
             </InlineAlert>
           )}
 
-          <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-4 space-y-3">
+          <div className="rounded-xl border border-sky-300 bg-surface-3/80 p-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">1. Bootstrap token issued</span>
               <span className="text-emerald-600 font-semibold">Done</span>

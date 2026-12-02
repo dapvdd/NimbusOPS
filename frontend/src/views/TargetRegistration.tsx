@@ -172,11 +172,11 @@ export default function TargetRegistration({onRegistered}: Props) {
         <p>Enter connection metadata and the machine ID from <code>cat /etc/machine-id</code>. Private keys stay on the controller; preflight checks host trust, sudo, OS and identity before any change.</p>
       </header>
       <div className="registration-grid">
-        <label className="registration-field">Hostname<input aria-label="Hostname" value={hostname} onChange={e => setHostname(e.target.value)} required pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]*" /></label>
-        <label className="registration-field">IP address<input aria-label="IP address" value={address} onChange={e => resetHostKey(e.target.value)} required type="text" /></label>
-        <label className="registration-field">SSH port<input aria-label="SSH port" value={port} onChange={e => { setPort(e.target.value); setHostKey(''); }} required type="number" min="1" max="65535" /></label>
-        <label className="registration-field">SSH user<input aria-label="SSH user" value={username} onChange={e => setUsername(e.target.value)} required pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]*" /></label>
-        <label className="registration-field">SSH key profile<select aria-label="SSH key profile" value={profileId} onChange={e => { setProfileId(e.target.value); setHostKey(''); }} required>
+        <label className="nimbus-control registration-field">Hostname<input aria-label="Hostname" value={hostname} onChange={e => setHostname(e.target.value)} required pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]*" /></label>
+        <label className="nimbus-control registration-field">IP address<input aria-label="IP address" value={address} onChange={e => resetHostKey(e.target.value)} required type="text" /></label>
+        <label className="nimbus-control registration-field">SSH port<input aria-label="SSH port" value={port} onChange={e => { setPort(e.target.value); setHostKey(''); }} required type="number" min="1" max="65535" /></label>
+        <label className="nimbus-control registration-field">SSH user<input aria-label="SSH user" value={username} onChange={e => setUsername(e.target.value)} required pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]*" /></label>
+        <label className="nimbus-control registration-field">SSH key profile<select aria-label="SSH key profile" value={profileId} onChange={e => { setProfileId(e.target.value); setHostKey(''); }} required>
           <option value="">Select profile</option>{profiles.map(id => <option key={id} value={id}>{id}</option>)}
         </select></label>
       </div>
@@ -186,22 +186,22 @@ export default function TargetRegistration({onRegistered}: Props) {
         {hostKey && <p className="whitespace-pre-line" aria-live="polite">{hostKey}</p>}
       </div>
       <div className="registration-grid">
-        <label className="registration-field">Machine ID<input aria-label="Machine ID" value={machineId} onChange={e => setMachineId(e.target.value)} required pattern="[a-fA-F0-9]{32}" /></label>
-        <label className="registration-field">Installation instance (optional, isolates agent/service)<input aria-label="Installation instance" value={instance} onChange={e => setInstance(e.target.value)} pattern="[a-z0-9][a-z0-9-]{0,31}|" /></label>
-        <label className="registration-field">Target CA bundle path (optional)<input aria-label="Target CA bundle path" value={caBundle} onChange={e => setCaBundle(e.target.value)} pattern="/[A-Za-z0-9_./-]*" placeholder="/etc/nimbusops-az01-ca.pem" /></label>
-        <label className="registration-field">Application access URL (optional)<input aria-label="Application access URL (optional)" value={appAccessUrl} onChange={e => setAppAccessUrl(e.target.value)} type="url" placeholder="http://127.0.0.1:53077/" /></label>
+        <label className="nimbus-control registration-field">Machine ID<input aria-label="Machine ID" value={machineId} onChange={e => setMachineId(e.target.value)} required pattern="[a-fA-F0-9]{32}" /></label>
+        <label className="nimbus-control registration-field">Installation instance (optional, isolates agent/service)<input aria-label="Installation instance" value={instance} onChange={e => setInstance(e.target.value)} pattern="[a-z0-9][a-z0-9-]{0,31}|" /></label>
+        <label className="nimbus-control registration-field">Target CA bundle path (optional)<input aria-label="Target CA bundle path" value={caBundle} onChange={e => setCaBundle(e.target.value)} pattern="/[A-Za-z0-9_./-]*" placeholder="/etc/nimbusops-az01-ca.pem" /></label>
+        <label className="nimbus-control registration-field">Application access URL (optional)<input aria-label="Application access URL (optional)" value={appAccessUrl} onChange={e => setAppAccessUrl(e.target.value)} type="url" placeholder="http://127.0.0.1:53077/" /></label>
       </div>
       <p className="registration-note">Use a unique instance when the target already runs a NimbusOps agent; it keeps the existing service, identity, and state untouched.</p>
       <p className="registration-note">Absolute path of the public CA PEM installed on the target. Blank uses the SSH profile default. Certificate verification stays enabled; no <code>-k</code> bypass.</p>
       <div className="registration-executor">
-        <label className="registration-checkbox"><input type="checkbox" aria-label="Executor mode" checked={executor} onChange={e => setExecutor(e.target.checked)} />Install executor agent with Docker socket access (needed to deploy applications; grants Docker-equivalent privileges to the agent)</label>
+        <label className="nimbus-control registration-checkbox"><input type="checkbox" aria-label="Executor mode" checked={executor} onChange={e => setExecutor(e.target.checked)} />Install executor agent with Docker socket access (needed to deploy applications; grants Docker-equivalent privileges to the agent)</label>
       </div>
       <p className="registration-note">Leave blank to keep the in-guest <code>http://localhost:&lt;port&gt;/</code> link. Set a browser-reachable URL only when an approved SSH forward or private tunnel already exists.</p>
       <details>
         <summary>One-time target preparation</summary>
         <div className="registration-prep-body">
           <div className="flex flex-wrap items-center gap-3">
-            <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-white text-ink-100 hover:bg-sky-50 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
+            <a href="/nimbusops-prep.sh" download="nimbusops-prep.sh" className="nimbus-quiet-button inline-flex items-center justify-center gap-2 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-signal-info bg-surface-1 text-ink-100 hover:bg-sky-50 border border-border-strong px-4 py-2 text-sm min-h-[40px]">Download Target Prep Script (.sh)</a>
             <code className="text-xs text-ink-300">chmod +x nimbusops-prep.sh &amp;&amp; ./nimbusops-prep.sh</code>
           </div>
           <p>Run the downloaded script on the target VM (VirtualBox or Azure). It is read-only and prints the exact values for the fields above, in form order.</p>

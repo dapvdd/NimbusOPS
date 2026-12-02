@@ -114,7 +114,7 @@ export function ConfirmDialog({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm"
     >
       <div className="w-full max-w-lg rounded-2xl border border-ink-700 bg-surface-2 p-6 shadow-cloud-lg">
-        <h2 id="confirm-dialog-title" className="text-xl font-semibold text-ink-50">
+        <h2 id="confirm-dialog-title" className="nimbus-heading text-xl font-semibold text-ink-50">
           {title}
         </h2>
 
@@ -133,14 +133,14 @@ export function ConfirmDialog({
             <label htmlFor="confirm-typed-input" className="block text-sm font-medium text-ink-200">
               {inputLabel || (
                 <>
-                  Type <span className="font-mono text-signal-bad font-semibold">{expectedValue}</span> to confirm
+                  Type <span className="font-mono text-red-700 font-semibold">{expectedValue}</span> to confirm
                 </>
               )}
             </label>
             <input
               id="confirm-typed-input"
               type="text"
-              className="block w-full rounded-lg border border-sky-200 bg-white p-2.5 font-mono text-sm text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
+              className="nimbus-control block w-full rounded-lg border border-sky-300 bg-surface-1 p-2.5 font-mono text-sm text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
               placeholder={expectedValue}
               value={typedValue}
               onChange={(e) => setTypedValue(e.target.value)}
@@ -149,7 +149,7 @@ export function ConfirmDialog({
         )}
 
         {error && (
-          <p role="alert" className="mt-3 text-sm text-signal-bad">
+          <p role="alert" className="mt-3 text-sm text-red-700">
             {error}
           </p>
         )}

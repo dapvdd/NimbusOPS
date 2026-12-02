@@ -29,7 +29,7 @@ it("restores pagination after switching filters during an older-page request", a
   }));
   render(<Activity />);
   fireEvent.click(await screen.findByRole('button', {name: /load older/i}));
-  fireEvent.click(screen.getByRole('button', {name: 'FAILED'}));
+  fireEvent.click(screen.getByRole('button', {name: /^FAILED/}));
   await act(async () => resolveOlder({ok: true, json: async () => ({operations: [], total: 2})}));
   expect(await screen.findByRole('button', {name: /load older/i})).toBeEnabled();
 });
@@ -41,7 +41,7 @@ it("ignores a late response from an obsolete status filter", async () => {
     return Promise.resolve({ ok: true, json: async () => ({operations: [op("current-failed", "FAILED", "2026-11-12T09:00:00Z")], total: 1}) });
   }));
   render(<Activity />);
-  fireEvent.click(screen.getByRole("button", { name: "FAILED" }));
+  fireEvent.click(screen.getByRole("button", { name: /^FAILED/ }));
   await screen.findByText("current-failed");
   await act(async () => resolveOld({ok: true, json: async () => ({operations: [op("obsolete-success", "SUCCEEDED", "2026-11-12T09:00:00Z")], total: 1})}));
   expect(screen.queryByText("obsolete-success")).not.toBeInTheDocument();
@@ -64,7 +64,7 @@ it("sends the status filter to the server and pages older rows by offset", async
   render(<Activity />);
 
   await screen.findByText("op-new");
-  fireEvent.click(screen.getByRole("button", { name: "FAILED" }));
+  fireEvent.click(screen.getByRole("button", { name: /^FAILED/ }));
 
   await waitFor(() => expect(calls.some((c) => c.includes("status=FAILED"))).toBe(true));
 

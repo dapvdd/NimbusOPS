@@ -45,6 +45,15 @@ it("does not equate missing inventory with zero containers", async () => {
   expect(screen.getByText("nimbus-syahrul")).toBeInTheDocument();
 });
 
+it("splits the Docker gate copy into what, why, and what enabling does not do", async () => {
+  setup();
+  expect(await screen.findByText(/Why it is disabled:/)).toBeInTheDocument();
+  expect(screen.getByText(/What enabling does:/)).toBeInTheDocument();
+  expect(screen.getByText(/What it does not do:/)).toBeInTheDocument();
+  expect(screen.getByText(/This does not install Docker or start the agent\./)).toBeInTheDocument();
+  expect(screen.getByText(/Owner explicitly authorized/i)).toHaveTextContent("vm-2");
+});
+
 it("requires explicit owner confirmation before authenticated host-specific enable", async () => {
   const requests = setup();
   const button = await screen.findByRole("button", { name: "Enable Docker for this host" });

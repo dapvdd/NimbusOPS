@@ -31,7 +31,7 @@ export default function SetupHistory({onSelect}: {onSelect: (id: string) => void
     {loading && <p role="status">Loading job history…</p>}
     {error && <p role="alert">{error}</p>}
     {!loading && !error && jobs.length === 0 && <p>No previous setup jobs.</p>}
-    <ul className="space-y-3">{jobs.map(job => <li key={job.id} className="rounded-xl border border-sky-200 bg-white p-3 break-words shadow-sm">
+    <ul className="space-y-3">{jobs.map(job => <li key={job.id} className="rounded-xl border border-sky-300 bg-surface-1 p-3 break-words shadow-sm">
       <p>Job ID: {job.id}</p><p>Target: <span>{job.target_id}</span></p>
       <p>Method: {job.method} — {job.operation}</p>
       <p>Created: {new Date(job.created_at).toISOString()} · Updated: {new Date(job.updated_at).toISOString()}</p>

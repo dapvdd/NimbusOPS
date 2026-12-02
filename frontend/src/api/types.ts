@@ -63,6 +63,7 @@ export interface HealthResponse {
   service: string;
   version: string;
   build: string;
+  branch?: string;
   server_time: string;
   database: "ok" | "degraded";
 }
@@ -142,6 +143,7 @@ export interface ManagedApp {
   template_key: string;
   container_name: string;
   app_url: string;
+  probe_url: string;
   last_operation: Operation | null;
   container_state: string | null;
   http_ok: boolean | null;
@@ -162,6 +164,7 @@ export interface ContainerStateResponse {
   reported_at: string | null;
   container_name: string;
   app_url: string;
+  probe_url: string;
 }
 
 // ---------------------------------------------------------------- Phase 3B

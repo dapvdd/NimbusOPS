@@ -108,7 +108,7 @@ export function Dialog({
         className={`w-full rounded-2xl border border-border-strong bg-surface-1 p-6 shadow-cloud-lg focus:outline-none ${SIZES[size]}`}
       >
         <div className="mb-4">
-          <h2 id={titleId} className="text-xl font-semibold text-ink-100">
+          <h2 id={titleId} className="nimbus-heading text-xl font-semibold text-ink-100">
             {title}
           </h2>
           {description && (

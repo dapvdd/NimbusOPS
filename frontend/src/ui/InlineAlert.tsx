@@ -12,19 +12,19 @@ export interface InlineAlertProps {
 
 const STYLES = {
   info: {
-    bg: "bg-signal-info/10 border-signal-info/30 text-signal-info",
+    bg: "bg-signal-info/10 border-signal-info/30 text-sky-800",
     role: "status",
   },
   success: {
-    bg: "bg-signal-ok/10 border-signal-ok/30 text-signal-ok",
+    bg: "bg-signal-ok/10 border-signal-ok/30 text-emerald-700",
     role: "status",
   },
   warn: {
-    bg: "bg-signal-warn/10 border-signal-warn/30 text-signal-warn",
+    bg: "bg-signal-warn/10 border-signal-warn/30 text-amber-800",
     role: "alert",
   },
   error: {
-    bg: "bg-signal-bad/10 border-signal-bad/30 text-signal-bad",
+    bg: "bg-signal-bad/10 border-signal-bad/30 text-red-700",
     role: "alert",
   },
 };

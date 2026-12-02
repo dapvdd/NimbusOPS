@@ -16,7 +16,7 @@ import type {
   TemplateListResponse,
 } from "../api/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel } from "../components/StatePanels";
-import { formatUtcTime } from "../lib/format";
+import { formatTimestamp } from "../lib/format";
 
 const TERMINAL: Operation["status"][] = ["SUCCEEDED", "FAILED", "UNKNOWN"];
 
@@ -88,6 +88,22 @@ function useAdmittedOperation(scope: string, onTerminal: () => void, observeOnly
   const reject = () => {
     if (storageKey) updateAdmission(storageKey, { pending: false }, true);
   };
+  // One-shot read-only lookup. The polling effect above skips observeOnly
+  // trackings, so their Recheck button needs this; it never writes.
+  const recheckOnce = useCallback(async () => {
+    if (!id || !storageKey) return;
+    setChecking(true);
+    try {
+      const next = await api.getOperation(id);
+      updateAdmission(storageKey, { operation: next });
+      setError(null);
+      if (isTerminal(next.status)) onTerminal();
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : "Operation lookup failed");
+    } finally {
+      setChecking(false);
+    }
+  }, [id, storageKey, onTerminal]);
   useEffect(() => {
     if (!id || !storageKey || observeOnly) return;
     let alive = true;
@@ -118,7 +134,7 @@ function useAdmittedOperation(scope: string, onTerminal: () => void, observeOnly
     };
   }, [id, storageKey, revision, onTerminal, observeOnly]);
   const unresolved = record.pending || record.readFailed || (id !== null && (!operation || !["SUCCEEDED", "FAILED"].includes(operation.status)));
-  return { id, operation, error: storageKey ? error : null, persistenceError, pending: record.pending, checking, unresolved, admit, begin, reject, recheck: () => setRevision(value => value + 1) };
+  return { id, operation, error: storageKey ? error : null, persistenceError, pending: record.pending, checking, unresolved, admit, begin, reject, recheck: () => setRevision(value => value + 1), recheckOnce };
 }
 
 function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmittedOperation> }) {
@@ -130,9 +146,9 @@ function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmitted
       {(tracking.error || !tracking.operation || tracking.operation.status === "UNKNOWN") && (
         <p className="text-amber-700">Result is unverified. Do not repeat the write; inspect/recheck this operation first.</p>
       )}
-      {tracking.error && <p role="alert" className="text-signal-bad">{tracking.error}</p>}
-      {tracking.persistenceError && <p role="alert" className="text-signal-bad">{tracking.persistenceError}</p>}
-      <button onClick={tracking.recheck} disabled={tracking.checking || !tracking.id} className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-ink-100 hover:bg-sky-50 disabled:opacity-40">
+      {tracking.error && <p role="alert" className="text-red-700">{tracking.error}</p>}
+      {tracking.persistenceError && <p role="alert" className="text-red-700">{tracking.persistenceError}</p>}
+      <button onClick={tracking.recheck} disabled={tracking.checking || !tracking.id} className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-ink-100 hover:bg-sky-50 disabled:opacity-40">
         {tracking.checking ? "Checking operation…" : "Recheck operation (read-only)"}
       </button>
     </div>
@@ -147,7 +163,7 @@ function OperationBadge({ app }: { app: ManagedApp }) {
   }
   if (op.status === "RUNNING" || op.status === "QUEUED") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-signal-info">
+      <span className="inline-flex items-center gap-1.5 text-xs text-sky-800">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal-info" />
         {op.status === "QUEUED" ? "Queued" : "Running"} ({op.op_type.toLowerCase()})
       </span>
@@ -155,7 +171,7 @@ function OperationBadge({ app }: { app: ManagedApp }) {
   }
   if (op.status === "FAILED") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-signal-bad" title={op.error_message ?? ""}>
+      <span className="inline-flex items-center gap-1.5 text-xs text-red-700" title={op.error_message ?? ""}>
         <span className="h-1.5 w-1.5 rounded-full bg-signal-bad" />
         Failed: {op.error_code ?? "ERROR"}
       </span>
@@ -170,7 +186,7 @@ function OperationBadge({ app }: { app: ManagedApp }) {
     );
   }
   const operationName = op.op_type.charAt(0) + op.op_type.slice(1).toLowerCase();
-  return <span className="text-xs text-signal-ok">{operationName} succeeded</span>;
+  return <span className="text-xs text-emerald-700">{operationName} succeeded</span>;
 }
 
 function AppStateBadge({ app }: { app: ManagedApp }) {
@@ -184,8 +200,17 @@ function AppStateBadge({ app }: { app: ManagedApp }) {
       <span className="text-ink-300">Container: {container}</span>
       <span className="text-ink-400">·</span>
       <span className="text-ink-300">
-        Last HTTP probe: {app.http_ok === true ? "Passed" : app.http_ok === false ? "Failed" : "No result"}
-        {typeof app.http_ok === "boolean" ? " (probe time unavailable)" : ""}
+        {app.http_ok === true || app.http_ok === false ? (
+          app.reported_at ? (
+            <>
+              Last HTTP probe: {app.http_ok ? "Passed" : "Failed"} · {formatTimestamp(app.reported_at)}
+            </>
+          ) : (
+            "Last HTTP probe: UNVERIFIED (no probe time recorded)"
+          )
+        ) : (
+          "Last HTTP probe: No result"
+        )}
       </span>
       {typeof app.http_status === "number" && <span className="text-ink-300">HTTP status: {app.http_status}</span>}
     </div>
@@ -200,6 +225,11 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   const deploymentTracking = useAdmittedOperation(`deploy:${app.host_id}:${app.template_key}`, onAction, true);
   const op = app.last_operation;
   const inFlight = (op !== null && !["SUCCEEDED", "FAILED"].includes(op.status)) || deploymentTracking.unresolved;
+  const admissionBlockReason = deploymentTracking.unresolved
+    ? "Blocked: deployment admission is unverified. Recheck the deployment operation first."
+    : tracking.unresolved
+      ? "Blocked: lifecycle admission is unverified. Recheck the operation first."
+      : null;
 
   const act = async (kind: "start" | "stop") => {
     if (!admin || busy || tracking.unresolved || inFlight || !tracking.begin()) return;
@@ -217,10 +247,10 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   };
 
   return (
-    <div className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm" data-testid="app-row">
+    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm" data-testid="app-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-sm text-ink-100">{app.container_name}</p>
+          <p className="nimbus-tag">{app.container_name}</p>
           <p className="text-xs text-ink-400">
             {app.template_key} on {app.hostname ?? app.host_id}
           </p>
@@ -229,11 +259,12 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-ink-400">Probe URL:</span>
         <a
-          href={app.app_url}
+          href={app.probe_url}
           target="_blank"
           rel="noreferrer"
-          className="text-signal-info hover:underline"
+          className="font-mono text-sky-800 hover:underline"
           onClick={(e) => {
             // Only offer a link when the app is actually reported running.
             if (app.container_state !== "RUNNING" || app.http_ok === false) {
@@ -242,16 +273,41 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
             }
           }}
         >
-          {app.app_url}
+          {app.probe_url}
         </a>
         {app.reported_at && (
-          <span className="text-ink-400">reported {formatUtcTime(app.reported_at)}</span>
+          <span className="text-ink-400">reported {formatTimestamp(app.reported_at)}</span>
         )}
       </div>
 
-      {error && <p className="mt-2 text-xs text-signal-bad" role="alert">{error}</p>}
+      {error && <p className="mt-2 text-xs text-red-700" role="alert">{error}</p>}
       <AdmissionNotice tracking={tracking} />
-      {deploymentTracking.unresolved && <p className="mt-2 text-xs text-amber-700">Deployment admission is unverified. Lifecycle writes are blocked; inspect the deployment operation first.</p>}
+      {deploymentTracking.unresolved && (
+        <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs">
+          <p className="font-medium text-amber-800">Deployment admission is unverified. Lifecycle writes are blocked.</p>
+          <p className="mt-1 text-amber-700">
+            Missing check: the {deploymentTracking.operation?.op_type ?? "DEPLOY"} operation for {app.template_key} on {app.hostname ?? app.host_id} has no confirmed terminal result (SUCCEEDED or FAILED) in this tab
+            {deploymentTracking.id ? " (operation admitted in this tab; its ID is shown in the deployment notice above)" : " (no operation recorded in this tab)"}
+            . Only the ADMIN operator who admitted it can verify it.
+          </p>
+          <p className="mt-1 text-amber-700">
+            Next step: recheck the operation (read-only). When it reports SUCCEEDED or FAILED, Start and Stop unlock. If the operation stays unknown, inspect it in Activity.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => void deploymentTracking.recheckOnce()}
+              disabled={deploymentTracking.checking || !deploymentTracking.id}
+              className="nimbus-quiet-button rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {deploymentTracking.checking ? "Checking operation…" : "Recheck deployment operation (read-only)"}
+            </button>
+            <a href="/activity" className="text-xs font-medium text-sky-800 hover:underline">
+              View in Activity
+            </a>
+          </div>
+          {deploymentTracking.error && <p role="alert" className="mt-2 text-red-700">{deploymentTracking.error}</p>}
+        </div>
+      )}
       {tracking.operation && <p className="mt-2 text-xs">Last checked operation: {tracking.operation.status}</p>}
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -260,14 +316,16 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
             <button
               onClick={() => act("start")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state === "RUNNING"}
-              className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              title={admissionBlockReason ?? (app.container_state === "RUNNING" ? "Already running" : undefined)}
+              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy === "start" ? "Starting…" : "Start"}
             </button>
             <button
               onClick={() => act("stop")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state !== "RUNNING"}
-              className="rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              title={admissionBlockReason ?? (app.container_state !== "RUNNING" ? "Not running" : undefined)}
+              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy === "stop" ? "Stopping…" : "Stop"}
             </button>
@@ -275,7 +333,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
         )}
         <button
           onClick={onAction}
-          className="rounded-lg border border-border-strong bg-transparent px-3 py-1.5 text-xs text-ink-300 hover:bg-sky-50"
+          className="nimbus-quiet-button rounded-lg border border-sky-300 bg-surface-1 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-50"
         >
           Refresh state
         </button>
@@ -357,14 +415,14 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight">Applications</h1>
+        <h1 className="nimbus-title text-lg font-semibold tracking-tight text-ink-100">Applications</h1>
         <p className="text-sm text-ink-400">Deploy and manage approved applications on connected hosts.</p>
       </div>
 
       {/* Deploy panel — ADMIN only; VIEWER never gets a disabled action. */}
       {admin && (
-      <section className="rounded-2xl border border-sky-100 bg-white/90 p-4 shadow-sm">
-        <h2 className="text-sm font-medium text-ink-100">Deploy new application</h2>
+      <section className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+        <h2 className="nimbus-heading text-sm font-medium text-ink-100">Deploy new application</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-xs text-ink-300">
             Host
@@ -372,7 +430,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               disabled={Boolean(selectedHostId)}
               value={hostId}
               onChange={(e) => setHostId(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {hosts.length === 0 && <option value="">No hosts enrolled</option>}
               {hosts.map((h) => (
@@ -388,7 +446,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               value={templateKey}
               disabled={(templates?.templates.length ?? 0) <= 1}
               onChange={(e) => setTemplateKey(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-200 bg-white px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {(templates?.templates ?? []).map((t) => (
                 <option key={t.key} value={t.key}>
@@ -416,7 +474,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
             </p>
           )
         )}
-        {deployError && <p className="mt-2 text-xs text-signal-bad" role="alert">{deployError}</p>}
+        {deployError && <p className="mt-2 text-xs text-red-700" role="alert">{deployError}</p>}
         <AdmissionNotice tracking={tracking} />
 
         {activeOp && (
@@ -463,7 +521,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
 
       {/* Managed applications */}
       <section>
-        <h2 className="text-sm font-medium text-ink-100">Managed applications</h2>
+        <h2 className="nimbus-heading text-sm font-medium text-ink-100">Managed applications</h2>
         {applications.length === 0 ? (
           <div className="mt-3">
             <EmptyPanel title="No applications deployed" detail="Deploy the Nginx Web Server to get started." />

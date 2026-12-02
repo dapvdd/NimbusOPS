@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { provisioning, type SetupJob, type SetupPlan } from '../api/provisioning';
+import { provisioning, type RunnerPinStatus, type SetupJob, type SetupPlan } from '../api/provisioning';
 import { Button } from '../ui/Button';
 import { ApiFailure } from '../api/client';
 import SetupHistory from './SetupHistory';
@@ -61,6 +61,9 @@ export default function AutomaticSetup() {
   const [notice, setNotice] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [reconciled, setReconciled] = useState(false);
+  const [adminApproved, setAdminApproved] = useState(false);
+  const [adminCompleted, setAdminCompleted] = useState(false);
+  const [runner, setRunner] = useState<RunnerPinStatus | null>(null);
   useEffect(() => {
     if (!intent || jobId) return;
     let active = true;
@@ -116,10 +119,38 @@ export default function AutomaticSetup() {
         : 'Target was not removed. Check server authorization and try again.');
     } finally { setBusy(false); }
   }
+  async function registered(target: {id: string; hostname: string; address: string}) {
+    setTargets(current => [...current, target]); setSelected(target.id);
+    setPlan(null); setConfirmed(false); setRunner(null); setError(''); setNotice('');
+    try {
+      const readiness = await provisioning.readiness(target.id);
+      if (readiness.transport?.tunnel?.state === 'FAILED') {
+        setNotice(`${target.hostname} added. Tunnel did not start automatically; resolve transport before confirming installation.`);
+      } else if (readiness.transport?.ca?.state === 'FAILED') {
+        setNotice(`${target.hostname} added. Probe CA push failed; tunnel health probe may report unavailable.`);
+      } else {
+        setNotice(`${target.hostname} added. Transport prepared.`);
+      }
+      if (readiness.preflight?.state === 'READY') {
+        const {state: _state, ...readyPlan} = readiness.preflight;
+        setPlan(readyPlan);
+        setNotice(`${target.hostname} added. Read-only preflight passed; review and confirm.`);
+      } else if (readiness.preflight?.state === 'FAILED') {
+        setNotice(`${target.hostname} added. Automatic preflight was rejected; run it manually after checking the target.`);
+      }
+    } catch { /* Readiness is best-effort; explicit preflight remains available. */ }
+  }
   async function inspect() {
-    setBusy(true); setError(''); setNotice(''); setPlan(null); setConfirmed(false);
+    setBusy(true); setError(''); setNotice(''); setPlan(null); setConfirmed(false); setRunner(null);
     try { setPlan(await provisioning.preflight(selected)); }
     catch { setError('Preflight rejected or unavailable. Ask the operator to check target authorization, SSH trust, non-interactive sudo privileges, OS and existing identity before running preflight again.'); }
+    finally { setBusy(false); }
+  }
+  async function checkRunner() {
+    if (!selected || busy) return;
+    setBusy(true); setError('');
+    try { setRunner(await provisioning.runner(selected)); }
+    catch { setError('Runner pin status unavailable. Inspect the target runner manually before relying on hash pins.'); }
     finally { setBusy(false); }
   }
   async function install() {
@@ -154,6 +185,32 @@ export default function AutomaticSetup() {
       setError('Reconciliation rejected: the installer outcome is uncertain or ownership changed. Do not reinstall; ask the operator to review this job.');
     } finally { setBusy(false); }
   }
+  async function approveAdminCancellation() {
+    if (!job || busy) return;
+    setBusy(true); setError('');
+    try {
+      await provisioning.approveAdminCancellation(job.id);
+      setAdminApproved(true);
+      setDetailRefresh(value => value + 1);
+    } catch (error) {
+      setError(error instanceof ApiFailure && error.status === 404
+        ? 'This job is not configured for administrative cancellation. Ask the operator to set NIMBUSOPS_LEGACY_CANCEL_JOB to this job id on the backend and restart it.'
+        : 'Administrative cancellation was refused. Do not reinstall; ask the operator to review this job.');
+    } finally { setBusy(false); }
+  }
+  async function completeAdminCancellation() {
+    if (!job || busy) return;
+    setBusy(true); setError('');
+    try {
+      await provisioning.completeAdminCancellation(job.id);
+      setAdminCompleted(true);
+      setDetailRefresh(value => value + 1);
+    } catch (error) {
+      setError(error instanceof ApiFailure && error.status === 404
+        ? 'This job is not configured for administrative cancellation. Ask the operator to set NIMBUSOPS_LEGACY_CANCEL_JOB to this job id on the backend and restart it.'
+        : 'Verified cleanup failed or approval is missing. Do not reinstall; ask the operator to review this job.');
+    } finally { setBusy(false); }
+  }
   async function recover() {
     if (!intent || busy) return;
     setBusy(true);
@@ -175,17 +232,17 @@ export default function AutomaticSetup() {
   function clearReference(unavailable = false) {
     try { sessionStorage.removeItem('nimbusops.setup.job.v1'); sessionStorage.removeItem(intentStorage); }
     catch { setError('Unable to clear local storage.'); return; }
-    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false); setNotice('');
+    setJobId(''); setJob(null); setIntent(null); setMissing(false); setRejected(false); setPlan(null); setConfirmed(false); setSelected(''); setReconciled(false); setAdminApproved(false); setAdminCompleted(false); setNotice('');
     setError(unavailable ? 'Only the local reference was cleared; the job was not cancelled. Reconcile the prior installation before trying that target again.' : '');
   }
   const hostId = job && 'host_id' in job && typeof job.host_id === 'string' ? job.host_id.trim() : '';
   return <section className="space-y-4" aria-label="Automatic Setup">
-    <h2 className="text-xl font-semibold">Automatic Setup — recommended</h2>
+    <h2 className="nimbus-heading text-xl font-semibold">Automatic Setup — recommended</h2>
     <p>Only operator-authorized Ubuntu 24.04 amd64 targets are available. SSH credentials and host keys are configured securely on the server, never entered in this browser.</p>
     {loaded && targets.length === 0 && <p>No authorized targets yet. Add one below, or use Manual Bootstrap.</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p aria-live="polite">{notice}</p>}
-    {!jobId && !intent && <TargetRegistration onRegistered={target => setTargets(current => [...current, target])} />}
+    {!jobId && !intent && <TargetRegistration onRegistered={registered} />}
     {intent && !jobId && <div><p>Confirmation reference: {intent.key}. Installation may already be running.</p>
       <Button disabled={busy} onClick={recover}>Recover same confirmation</Button>
       {rejected && <Button disabled={busy} onClick={() => clearReference()}>Clear rejected confirmation</Button>}</div>}
@@ -195,6 +252,13 @@ export default function AutomaticSetup() {
       </select></label>
       <Button variant="secondary" disabled={!selected || busy} onClick={removeSelected}>Remove selected target</Button>
       <Button disabled={!selected || busy} onClick={inspect}>Read-only preflight</Button>
+      <Button variant="secondary" disabled={!selected || busy} onClick={checkRunner}>Check runner pins</Button>
+      {runner && <p aria-live="polite" className="registration-note">
+        {runner.code === 'RUNNER_PINS_OK' && 'Runner hash pins match the backend payloads.'}
+        {runner.code === 'RUNNER_PINS_STALE' && 'Runner hash pins are stale. Do not bypass: re-run the approved provisioning upgrade to re-pin install, recover and result payloads.'}
+        {runner.code === 'RUNNER_STATUS_UNAVAILABLE' && 'Runner status unavailable. Verify the root-owned runner and its read-only status command on the target.'}
+        {runner.code === 'NO_HASH_PINNED_RUNNER' && 'No hash-pinned runner is configured; installs use non-interactive sudo directly.'}
+      </p>}
       {plan && <div className="space-y-3">
         <h3>Review target and proposed changes</h3>
         <dl>{Object.entries(plan.facts).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -211,12 +275,18 @@ export default function AutomaticSetup() {
       </li>)}</ul>
       {job?.state === 'SUCCEEDED' ? <>
         <p>Enrollment, fresh heartbeat and telemetry verified.</p>
-        <a className="text-signal-info hover:underline focus-visible:outline-2 focus-visible:outline-signal-info" href={hostId ? `/servers/${encodeURIComponent(hostId)}` : '/servers'}>{hostId ? 'Open host' : 'Open Servers'}</a>
+        <a className="text-sky-800 hover:underline focus-visible:outline-2 focus-visible:outline-signal-info" href={hostId ? `/servers/${encodeURIComponent(hostId)}` : '/servers'}>{hostId ? 'Open host' : 'Open Servers'}</a>
         <p>Executor installation does not authorize Docker operations. Open the enrolled host's Overview → Docker, confirm owner authorization, then select Enable Docker for this host before opening Deployments. A telemetry-only agent must first be activated as an executor.</p>
       </> : <p>Service startup alone is not proof of success.</p>}
       {job?.reconciliation_required && <p>Do not reinstall or reenroll. An uncertain outcome requires operator reconciliation; blind retry is blocked.</p>}
       {job?.reconciliation_allowed && !reconciled && <Button disabled={busy || !!intent} onClick={reconcileJob}>Reconcile this failed installation</Button>}
       {reconciled && <p aria-live="polite">Reconciliation complete. Run a fresh preflight and confirmation before retrying this target.</p>}
+      {job?.reconciliation_required && !job?.reconciliation_allowed && !reconciled && <>
+        <p>No installer exit record exists for this attempt, so reconciliation cannot prove the failure. Administrative cancellation is the supported path for this legacy attempt.</p>
+        {job?.reason_code !== 'ADMIN_CANCELLATION_APPROVED' && !adminApproved && <Button disabled={busy || !!intent} onClick={approveAdminCancellation}>Approve administrative cancellation (no exit record)</Button>}
+        {(job?.reason_code === 'ADMIN_CANCELLATION_APPROVED' || adminApproved) && !adminCompleted && <Button disabled={busy || !!intent} onClick={completeAdminCancellation}>Verify cleanup and complete cancellation</Button>}
+      </>}
+      {adminCompleted && <p aria-live="polite">Administrative cancellation complete. Run a fresh preflight and confirmation before retrying this target.</p>}
       <Button onClick={() => setDetailRefresh(value => value + 1)}>Refresh job status</Button>
       {!intent && job && ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(job.state) && !job.reconciliation_required && <Button onClick={() => clearReference()}>Add another server</Button>}
       {!intent && missing && <Button onClick={() => clearReference(true)}>Clear unavailable job reference</Button>}
