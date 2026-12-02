@@ -110,6 +110,7 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
         service="nimbusops-control-server",
         version=version_info.VERSION,
         build=version_info.build_id(),
+        branch=version_info.build_branch(),
         server_time=datetime.now(timezone.utc),
         database=database,
     )

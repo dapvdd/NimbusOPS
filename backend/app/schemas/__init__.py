@@ -218,8 +218,11 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     service: Literal["nimbusops-control-server"]
     version: str
-    # RC2 F15: immutable build marker (NIMBUSOPS_BUILD_SHA), "unknown" if absent.
+    # RC2 F15: immutable build marker (NIMBUSOPS_BUILD_SHA, else the git short
+    # SHA of the running checkout, else "dev — unbuilt"); never bare "unknown".
     build: str
+    # Branch of the running checkout ("" when unknown).
+    branch: str = ""
     server_time: datetime
     database: Literal["ok", "degraded"]
 
@@ -307,6 +310,10 @@ class ManagedAppOut(BaseModel):
     template_key: str
     container_name: str
     app_url: str
+    # Per-deployment URL the agent probes (agent-reported app_url, else the
+    # template loopback URL). Never the per-host override: that collapses
+    # every deployment on a host onto one address.
+    probe_url: str
     # Latest operation state for this deployment (honest unknown when none).
     last_operation: OperationOut | None
     # Agent-reported container state, if any.
@@ -329,6 +336,7 @@ class ContainerStateResponse(BaseModel):
     reported_at: datetime | None
     container_name: str
     app_url: str
+    probe_url: str
 
 
 class CommandPollResponse(BaseModel):

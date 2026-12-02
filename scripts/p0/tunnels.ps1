@@ -15,11 +15,17 @@ $script:Common = @(
     '-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no',
     '-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3'
 )
-$script:BuiltinTunnelNames = @('reverse-28443','local-53077','reverse-28443-demo2')
+$script:BuiltinTunnelNames = @('reverse-28443','local-53077','reverse-28443-demo2','local-18080','local-18081')
 $script:TunnelSpecs = @(
     @{Name='reverse-28443'; Args=@('-R','127.0.0.1:28443:127.0.0.1:28443'); Port=28443},
     @{Name='local-53077'; Args=@('-L','127.0.0.1:53077:127.0.0.1:18080'); Port=53077},
-    @{Name='reverse-28443-demo2'; Args=@('-R','127.0.0.1:28443:127.0.0.1:28443'); Port=28443; Destination='ubuntuserver@192.168.56.108'; Common=@('-F','none','-N','-T','-i','C:\tmp\nimbusops-p0\key','-p','22','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile=C:\tmp\nimbusops-p0\known_hosts-demo2','-o','GlobalKnownHostsFile=/dev/null','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3')}
+    @{Name='reverse-28443-demo2'; Args=@('-R','127.0.0.1:28443:127.0.0.1:28443'); Port=28443; Destination='ubuntuserver@192.168.56.108'; Common=@('-F','none','-N','-T','-i','C:\tmp\nimbusops-p0\key','-p','22','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile=C:\tmp\nimbusops-p0\known_hosts-demo2','-o','GlobalKnownHostsFile=/dev/null','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no','-o','ForwardAgent=no','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3')},
+    # App probe URLs are per-deployment in-guest loopbacks (localhost:18080 nginx,
+    # localhost:18081 whoami). These two forwards make the same URLs open the right
+    # container from the operator's laptop browser. Appended at the end on purpose:
+    # test-tunnels.ps1 addresses specs [0] and [1] by index.
+    @{Name='local-18080'; Args=@('-L','127.0.0.1:18080:127.0.0.1:18080'); Port=18080},
+    @{Name='local-18081'; Args=@('-L','127.0.0.1:18081:127.0.0.1:18081'); Port=18081}
 )
 function Get-DynamicTunnelSpecs {
     $path = if ($env:NIMBUSOPS_TUNNEL_SPECS_FILE) { $env:NIMBUSOPS_TUNNEL_SPECS_FILE }

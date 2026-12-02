@@ -247,18 +247,21 @@ def _get_template_or_422(db: Session, key: str) -> DeploymentTemplate:
 # ------------------------------------------------------------- deployments
 
 
-def app_url_for(tmpl: DeploymentTemplate, hostname: str | None = None) -> str:
-    """Browser-reachable URL, using the ADMIN-configured per-host override.
+def probe_url_for(tmpl: DeploymentTemplate) -> str:
+    """Per-deployment URL the dashboard links and probes.
 
-    Without an explicit override the historical in-guest loopback URL is kept;
-    no network exposure is changed implicitly.
+    Always built from the template's own host port
+    (``http://localhost:<host_port>/``). The agent-reported URL in the
+    operation result is evidence, not an address: the agent reports the
+    URL it probed, which can carry the container port (e.g. 8080)
+    instead of the host-mapped port, so trusting it would link the
+    dashboard at the wrong port.
+
+    A per-host override (``app_access_url``) must never be applied here:
+    it is one URL per host, so it collapses every deployment on that
+    host onto the same address and the dashboard shows nginx and whoami
+    at the same URL.
     """
-    if hostname:
-        from ..provisioning.registration import app_access_url_for
-
-        configured = app_access_url_for(hostname)
-        if configured:
-            return configured
     return f"http://localhost:{tmpl.host_port}/"
 
 
@@ -580,24 +583,27 @@ def get_operation(db: Session, operation_id: str) -> DeploymentOperation:
 
 def _reported_state(
     op: DeploymentOperation | None,
-) -> tuple[str | None, bool | None, int | None, datetime | None]:
+) -> tuple[str | None, bool | None, int | None, datetime | None, str | None]:
     """Extract agent-reported container state from the most recent op with evidence."""
     if op is None or not op.result_json:
-        return None, None, None, None
+        return None, None, None, None, None
     try:
         result = json.loads(op.result_json)
     except json.JSONDecodeError:
-        return None, None, None, None
+        return None, None, None, None, None
     state = result.get("container_state")
     http_ok = result.get("http_ok")
     raw_status = result.get("http_status")
+    app_url = result.get("app_url")
     if not isinstance(state, str):
         state = None
     if not isinstance(http_ok, bool):
         http_ok = None
     if type(raw_status) is not int or not 100 <= raw_status <= 599:
         raw_status = None
-    return state, http_ok, raw_status, op.completed_at or op.updated_at
+    if not isinstance(app_url, str):
+        app_url = None
+    return state, http_ok, raw_status, op.completed_at or op.updated_at, app_url
 
 
 def list_managed_apps(db: Session) -> list[dict]:
@@ -611,7 +617,8 @@ def list_managed_apps(db: Session) -> list[dict]:
     apps = []
     for dep, host, tmpl in rows:
         last_op = _latest_op(db, dep.id)
-        state, http_ok, http_status, reported_at = _reported_state(last_op)
+        state, http_ok, http_status, reported_at, _reported_url = _reported_state(last_op)
+        probe_url = probe_url_for(tmpl)
         apps.append(
             {
                 "deployment_id": dep.id,
@@ -619,7 +626,8 @@ def list_managed_apps(db: Session) -> list[dict]:
                 "hostname": host.hostname,
                 "template_key": dep.template_key,
                 "container_name": dep.container_name,
-                "app_url": app_url_for(tmpl, host.hostname),
+                "app_url": probe_url,
+                "probe_url": probe_url,
                 "last_operation": _op_out(last_op) if last_op else None,
                 "container_state": state,
                 "http_ok": http_ok,
@@ -636,9 +644,10 @@ def get_container_state(db: Session, deployment_id: str) -> dict:
     tmpl = db.get(DeploymentTemplate, dep.template_key)
     host = db.get(Host, dep.host_id)
     last_op = _latest_op(db, dep.id)
-    state, http_ok, http_status, reported_at = _reported_state(last_op)
+    state, http_ok, http_status, reported_at, _reported_url = _reported_state(last_op)
     if state is None:
         state = "NOT_REPORTED"
+    probe_url = probe_url_for(tmpl) if tmpl else "http://localhost:18080/"
     return {
         "deployment_id": dep.id,
         "container_state": state,
@@ -646,5 +655,6 @@ def get_container_state(db: Session, deployment_id: str) -> dict:
         "http_status": http_status,
         "reported_at": reported_at,
         "container_name": dep.container_name,
-        "app_url": app_url_for(tmpl, host.hostname if host else None) if tmpl else f"http://localhost:18080/",
+        "app_url": probe_url,
+        "probe_url": probe_url,
     }

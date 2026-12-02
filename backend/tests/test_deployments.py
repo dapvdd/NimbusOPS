@@ -561,7 +561,16 @@ def test_lifecycle_commands_carry_template_payload(client, online_host):
         )
 
 
-def test_managed_app_uses_registered_access_url(client, online_host, monkeypatch, tmp_path):
+def test_managed_apps_keep_distinct_probe_urls_despite_registered_access_url(client, online_host, monkeypatch, tmp_path):
+    """A per-host app_access_url must not collapse deployments onto one address.
+
+    The host override is one URL per host, so applying it to managed apps made
+    nginx and whoami both show http://127.0.0.1:53077/. Each deployment now
+    reports its own probe URL, always built from the template's host port;
+    the agent-reported URL is evidence only (the agent can report the
+    container port, e.g. 8080, which must never become the dashboard link),
+    and app_url matches probe_url.
+    """
     import json
     from dataclasses import asdict
 
@@ -577,11 +586,26 @@ def test_managed_app_uses_registered_access_url(client, online_host, monkeypatch
     }}))
     monkeypatch.setenv("NIMBUSOPS_SSH_TARGETS_FILE", str(path))
 
-    host_id, _ = online_host
-    dep_id = deploy(client, host_id).json()["deployment_id"]
+    host_id, token = online_host
+    nginx_id = deploy(client, host_id, "nginx-demo").json()["deployment_id"]
+    whoami_id = deploy(client, host_id, "traefik-whoami").json()["deployment_id"]
+    # The agent reports the URL it probed, which can carry the container
+    # port (8080) instead of the host-mapped port; the dashboard link must
+    # still be the template host port (18080).
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200, "app_url": "http://localhost:8080/"}},
+        headers=auth_headers(host_id, token),
+    )
     apps = client.get("/api/v1/applications").json()["applications"]
-    app = next(item for item in apps if item["deployment_id"] == dep_id)
-    assert app["app_url"] == "http://127.0.0.1:53077/"
+    nginx = next(item for item in apps if item["deployment_id"] == nginx_id)
+    whoami = next(item for item in apps if item["deployment_id"] == whoami_id)
+    assert nginx["probe_url"] == "http://localhost:18080/"
+    assert nginx["app_url"] == nginx["probe_url"]
+    assert whoami["probe_url"] == "http://localhost:18081/"
+    assert whoami["app_url"] == whoami["probe_url"]
+    assert nginx["probe_url"] != whoami["probe_url"]
 
 
 def test_container_state_reports_exact_http_status(client, online_host):
