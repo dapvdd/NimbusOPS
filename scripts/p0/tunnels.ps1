@@ -95,9 +95,13 @@ function Test-ReverseHealth {
     try {
         $common = if ($Spec -and $Spec.Common) { @($Spec.Common) } else { @($script:Common) }
         $destination = if ($Spec -and $Spec.Destination) { $Spec.Destination } else { $script:Destination }
-        $args = @($common | Where-Object { $_ -ne '-N' }) + @('-o','ConnectTimeout=5', $destination)
-        $remote = 'CA="$HOME/.nimbusops-ca.pem"; C=""; [ -f "$CA" ] && C="--cacert $CA"; ss -H -ltn "sport = :28443" | grep -q "127.0.0.1:28443" && curl --fail --silent --show-error --connect-timeout 3 --max-time 5 $C https://127.0.0.1:28443/api/v1/health'
-        $probe = Start-Process -FilePath $script:SshExe -ArgumentList (($args -join ' ') + ' "' + $remote + '"') -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+        # Start-Process cannot carry nested double quotes through the Windows command
+        # line (the inner quotes toggle CRT quoting and mangle the remote command), so
+        # the probe is written quote-free: `ss` output is filtered with grep -F, and the
+        # CA is passed as two unquoted words (`--cacert $HOME/.nimbusops-ca.pem`).
+        $remote = 'ss -H -ltn | grep -qF 127.0.0.1:28443 && curl --fail --silent --show-error --connect-timeout 3 --max-time 5 --cacert $HOME/.nimbusops-ca.pem https://127.0.0.1:28443/api/v1/health'
+        $sshArgs = @($common | Where-Object { $_ -ne '-N' }) + @('-o','ConnectTimeout=5', $destination, $remote)
+        $probe = Start-Process -FilePath $script:SshExe -ArgumentList $sshArgs -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
         # Windows PowerShell needs a retained handle to read the exit code after SSH exits.
         $null = $probe.Handle
         if (-not $probe.WaitForExit(12000)) { $probe.Kill(); return $false }
