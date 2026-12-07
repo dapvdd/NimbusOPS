@@ -16,6 +16,7 @@ import type {
   TemplateListResponse,
 } from "../api/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel } from "../components/StatePanels";
+import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { formatTimestamp } from "../lib/format";
 
@@ -328,25 +329,29 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
       )}
       {tracking.operation && <p className="mt-2 text-xs">Last checked operation: {tracking.operation.status}</p>}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-start gap-2">
         {admin && (
           <>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => act("start")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state === "RUNNING"}
-              title={admissionBlockReason ?? (app.container_state === "RUNNING" ? "Already running" : undefined)}
-              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabledReason={admissionBlockReason ?? (app.container_state === "RUNNING" ? "Already running" : undefined)}
+              data-testid="start-button"
             >
               {busy === "start" ? "Starting…" : "Start"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => act("stop")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state !== "RUNNING"}
-              title={admissionBlockReason ?? (app.container_state !== "RUNNING" ? "Not running" : undefined)}
-              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabledReason={admissionBlockReason ?? (app.container_state !== "RUNNING" ? "Not running" : undefined)}
+              data-testid="stop-button"
             >
               {busy === "stop" ? "Stopping…" : "Stop"}
-            </button>
+            </Button>
             <button
               onClick={() => setConfirmingRemove(true)}
               disabled={inFlight || tracking.unresolved || busy !== null}
@@ -480,7 +485,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
             >
               {hosts.length === 0 && <option value="">No hosts enrolled</option>}
               {hosts.map((h) => (
-                <option key={h.id} value={h.id}>
+                <option key={h.id} value={h.id} disabled={h.status !== "ONLINE" && h.id !== hostId}>
                   {h.hostname} ({h.status})
                 </option>
               ))}
@@ -501,16 +506,27 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               ))}
             </select>
           </label>
-          <button
+          <Button
             onClick={deployAction}
             disabled={deploying || tracking.unresolved || !hostId || !templateKey || selectedHostRevoked}
-            className="rounded-lg bg-sky-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
+            disabledReason={
+              selectedHostRevoked
+                ? "Credential revoked — deployments are blocked until the host is re-enrolled."
+                : tracking.unresolved
+                  ? "Blocked: deployment admission is unverified. Recheck the operation first."
+                  : !hostId
+                    ? "Select an online host first."
+                    : !templateKey
+                      ? "Select a template first."
+                      : undefined
+            }
+            className="shadow-sm"
           >
             {deploying ? "Requesting…" : "Deploy"}
-          </button>
+          </Button>
         </div>
         {selectedHostRevoked ? (
-          <p className="mt-2 text-xs text-purple-600">
+          <p className="mt-2 text-xs text-purple-700">
             Credential revoked — re-enroll required from the host page before any deployment can run.
           </p>
         ) : (
@@ -570,7 +586,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
         <h2 className="nimbus-heading text-sm font-medium text-ink-100">Managed applications</h2>
         {applications.length === 0 ? (
           <div className="mt-3">
-            <EmptyPanel title="No applications deployed" detail="Deploy the Nginx Web Server to get started." />
+            <EmptyPanel title="No applications deployed" detail="Pick an approved template (Nginx, Traefik Whoami, Caddy, Apache HTTP Server, or HTTP Echo) and an online host to deploy your first application." />
           </div>
         ) : (
           <div className="mt-3 space-y-3">

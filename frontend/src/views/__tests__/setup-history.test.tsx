@@ -12,6 +12,8 @@ it('discovers previous jobs without browser storage and opens read-only details'
   render(<SetupHistory onSelect={select} />);
   expect(await screen.findByText('fixture-target')).toBeInTheDocument();
   expect(screen.getByText('RECONCILIATION_REQUIRED')).toBeInTheDocument();
+  expect(screen.getByText(/Created: 1970-01-01 00:00:01 UTC \(07:00:01 WIB\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Updated: 1970-01-01 00:00:02 UTC \(07:00:02 WIB\)/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name: 'Inspect fixture-job'}));
   expect(select).toHaveBeenCalledWith('fixture-job');
   expect(screen.queryByRole('button', {name: /retry|rearm/i})).not.toBeInTheDocument();

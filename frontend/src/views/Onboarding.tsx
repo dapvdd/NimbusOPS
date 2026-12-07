@@ -232,7 +232,7 @@ export function ManualOnboarding() {
           <span>/</span>
           <span className="text-ink-100">Enroll server</span>
         </div>
-        <h1 className="nimbus-title text-2xl font-semibold text-ink-50">Enroll New Server</h1>
+        <h2 className="nimbus-title text-2xl font-semibold text-ink-50">Enroll New Server</h2>
         <p className="text-sm text-ink-300">
           Set up a persistent NimbusOps agent on physical or virtual Linux infrastructure.
         </p>

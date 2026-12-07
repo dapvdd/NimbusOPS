@@ -95,7 +95,7 @@ export default function TargetRegistration({onRegistered}: Props) {
       border: 1px solid #bae6fd; border-radius: 8px; background: #ffffff;
       color: #1e293b; font-size: 0.875rem; line-height: 1.25rem;
     }
-    .registration-field input::placeholder { color: #94a3b8; }
+    .registration-field input::placeholder { color: #64748b; }
     .registration-field input:focus, .registration-field select:focus,
     section[aria-label="Automatic Setup"] > label:has(> select) select:focus {
       outline: 2px solid #38bdf8; outline-offset: 2px; border-color: #38bdf8;
@@ -139,7 +139,8 @@ export default function TargetRegistration({onRegistered}: Props) {
       margin-top: 20px; width: auto; min-width: 180px;
       align-self: flex-start; padding: 10px 20px;
     }
-    .registration-error { color: #f87171 !important; }
+    /* DESIGN.md §8: 4.5:1 minimum. red-700 #B91C1C = 5.9:1 on white. */
+    .registration-error { color: #b91c1c !important; }
 
     section[aria-label="Automatic Setup"] > label:has(> select) {
       display: inline-flex; flex-direction: column; gap: 6px;
@@ -214,7 +215,7 @@ export default function TargetRegistration({onRegistered}: Props) {
           </div>
         </div>
       </details>
-      {error && <p className="registration-note registration-error" aria-live="polite">{error}</p>}
+      {error && <p className="registration-note registration-error" role="alert">{error}</p>}
       <Button type="submit" disabled={busy || !profiles.length}>Add server</Button>
     </form>
   );

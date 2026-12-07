@@ -271,7 +271,7 @@ export default function Overview() {
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-red-700" data-testid="count-offline">{counts.offline}</span> offline
         <span aria-hidden="true" className="text-ink-400">·</span>
-        <span className="font-mono font-semibold text-purple-600" data-testid="count-revoked">{counts.revoked}</span> revoked
+        <span className="font-mono font-semibold text-purple-700" data-testid="count-revoked">{counts.revoked}</span> revoked
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-sky-800" data-testid="count-awaiting" title={awaiting === null ? "token list unavailable" : undefined}>{awaiting === null ? "—" : awaiting}</span> awaiting
         {awaiting === null && <span className="text-[11px] text-ink-400">(token list unavailable)</span>}
@@ -452,7 +452,7 @@ function FleetRow({ host }: { host: Host }) {
       </td>
       <td className="px-4 py-3 text-xs">
         {status === "REVOKED" ? (
-          <span className="text-purple-600">Credential revoked: re-enroll required</span>
+          <span className="text-purple-700">Credential revoked: re-enroll required</span>
         ) : status === "STALE" ? (
           <span className="text-amber-800">
             Telemetry is stale{age !== null ? ` · last seen ${formatAge(age)}` : ""}

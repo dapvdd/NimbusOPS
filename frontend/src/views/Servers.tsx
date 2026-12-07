@@ -10,6 +10,7 @@ import { useFleet } from "../hooks/useFleet";
 import { describeHostState, lastKnownLabel } from "../lib/hostStatus";
 import { deriveOnboardingState } from "../lib/onboarding";
 import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 type FilterValue = "ALL" | "ONLINE" | "STALE" | "OFFLINE" | "REVOKED" | "AWAITING" | "PRIVATE" | "PUBLIC-CLOUD";
 
@@ -267,7 +268,8 @@ function countdownLabel(expiresAt: string): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-/** Safe Unregister: revoke-to-tombstone; requires typing the host id. */
+/** Safe Unregister: revoke-to-tombstone; requires typing the host id.
+ *  Built on ui/ConfirmDialog (role=dialog, focus trap, Esc) — U7. */
 function UnregisterDialog({
   host,
   onClose,
@@ -277,13 +279,10 @@ function UnregisterDialog({
   onClose: () => void;
   onRevoked: () => void;
 }) {
-  const [confirmText, setConfirmText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const enabled = confirmText === host.id;
 
   const submit = async () => {
-    if (!enabled) return;
     setBusy(true);
     setError("");
     try {
@@ -298,42 +297,24 @@ function UnregisterDialog({
   };
 
   return (
-    <section
-      aria-label={`Unregister ${host.name}`}
-      className="rounded-2xl border border-signal-bad p-6 bg-surface-2 shadow-cloud-lg"
-    >
-      <h2 className="nimbus-heading text-xl font-semibold text-ink-50">Unregister {host.name}?</h2>
-      <ul className="my-3 list-disc pl-5 text-sm text-ink-300 space-y-1">
-        <li>The agent's credential is revoked: it receives 401 on its next call and stops reporting.</li>
-        <li>The host becomes a tombstone: telemetry and history are retained, never deleted.</li>
-        <li>Containers and files on the host are NOT removed; clean them up manually if desired.</li>
-      </ul>
-      <label className="block text-sm text-ink-200">
-        Type the host id <span className="font-mono text-red-700">{host.id}</span> to confirm
-        <input
-          className="nimbus-control mt-2 block w-full max-w-sm rounded-lg border border-sky-300 bg-surface-1 p-2 font-mono text-ink-100"
-          value={confirmText}
-          onChange={(e) => setConfirmText(e.target.value)}
-        />
-      </label>
-      {error && <p role="alert" className="mt-2 text-red-700 text-sm">{error}</p>}
-      <div className="mt-4 flex gap-4">
-        <button
-          type="button"
-          disabled={!enabled || busy}
-          className="rounded-lg bg-signal-bad px-4 py-2 text-white font-semibold shadow-sm disabled:opacity-50"
-          onClick={() => void submit()}
-        >
-          Unregister
-        </button>
-        <button
-          type="button"
-          className="text-sm text-ink-300 hover:text-ink-100"
-          onClick={onClose}
-        >
-          Cancel
-        </button>
-      </div>
-    </section>
+    <ConfirmDialog
+      isOpen
+      title={`Unregister ${host.name}?`}
+      description="Safe Unregister: revoke-to-tombstone."
+      consequences={[
+        "The agent's credential is revoked: it receives 401 on its next call and stops reporting.",
+        "The host becomes a tombstone: telemetry and history are retained, never deleted.",
+        "Containers and files on the host are NOT removed; clean them up manually if desired.",
+      ]}
+      expectedValue={host.id}
+      inputLabel={`Type the host id ${host.id} to confirm`}
+      confirmLabel="Unregister"
+      cancelLabel="Cancel"
+      variant="danger"
+      busy={busy}
+      error={error || null}
+      onConfirm={() => void submit()}
+      onClose={() => { if (!busy) onClose(); }}
+    />
   );
 }

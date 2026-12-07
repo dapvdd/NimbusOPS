@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { provisioning, type SetupJobSummary } from '../api/provisioning';
+import { formatTimestamp } from '../lib/format';
 import { Button } from '../ui/Button';
 
 /** Server-backed discovery; never submits, retries or rearms a job. */
@@ -34,7 +35,7 @@ export default function SetupHistory({onSelect}: {onSelect: (id: string) => void
     <ul className="space-y-3">{jobs.map(job => <li key={job.id} className="rounded-xl border border-sky-300 bg-surface-1 p-3 break-words shadow-sm">
       <p>Job ID: {job.id}</p><p>Target: <span>{job.target_id}</span></p>
       <p>Method: {job.method} — {job.operation}</p>
-      <p>Created: {new Date(job.created_at).toISOString()} · Updated: {new Date(job.updated_at).toISOString()}</p>
+      <p>Created: {formatTimestamp(new Date(job.created_at).toISOString())} · Updated: {formatTimestamp(new Date(job.updated_at).toISOString())}</p>
       <p>State: {job.state === 'SUCCEEDED' ? 'COMPLETED (SUCCEEDED)' : job.state}</p>
       {job.reason_code && <p>Reason: <span>{job.reason_code}</span></p>}
       {job.reconciliation_required && <p>Operator reconciliation required. No reinstall or retry.</p>}

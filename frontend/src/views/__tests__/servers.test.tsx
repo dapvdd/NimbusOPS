@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Servers from "../Servers";
@@ -304,5 +304,25 @@ describe("Servers view (fleet + filters + awaiting rows)", () => {
       expect(screen.queryByLabelText(/type .*host id.* to confirm/i)).not.toBeInTheDocument();
     });
     expect(revokeMethod).toBe("DELETE");
+  });
+
+  it("unregister dialog is a real dialog: role=dialog and Escape closes (U7)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => ({
+        ok: true,
+        json: async () => String(input).endsWith("/hosts")
+          ? { hosts: [{ id: "h-esc", hostname: "esc-me", status: "ONLINE", latest_metrics: null }], count: 1 }
+          : { tokens: [], count: 0 },
+      })),
+    );
+    render(<MemoryRouter><Servers /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /unregister esc-me/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(within(dialog).getByLabelText(/type the host id/i)).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(await screen.findByRole("button", { name: /unregister esc-me/i })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

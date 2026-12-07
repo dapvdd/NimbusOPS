@@ -100,6 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {conn === "ok" && health ? (
               <span className="flex items-center gap-2">
                 <HealthDot state={conn} />
+                <span className="hidden sm:inline">API online</span>
                 <span className="hidden sm:inline" title={`build ${displayBuild(health.build, health.branch)}`}>
                   v{health.version} · {displayBuild(health.build, health.branch)}
                 </span>
@@ -130,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="relative z-[1] border-t border-sky-300 bg-surface-1/80 text-xs text-ink-400 backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-10 flex items-center justify-between">
           <span>NimbusOps — infrastructure console</span>
-          <span>Timestamps in UTC</span>
+          <span>Timestamps in UTC (WIB in parentheses)</span>
         </div>
       </footer>
       </div>

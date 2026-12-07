@@ -47,7 +47,8 @@ it.each(["Deploy", "Start", "Stop"])("retains %s admission after lookup failure 
   expect(await screen.findByText("admitted-operation-123")).toBeInTheDocument();
   expect(await screen.findByRole("alert")).toHaveTextContent(/lookup unavailable/i);
   expect(screen.getByText(/result.*unverified/i)).toBeInTheDocument();
-  expect(button).toBeDisabled();
+  // Re-query: the disabled reason swaps the button into a new DOM node (U6).
+  expect(screen.getByRole("button", { name: new RegExp(`^${action}$`, "i") })).toBeDisabled();
   const scope = action === "Deploy" ? screen.getByText("Deploy new application").closest("section")! : screen.getByTestId("app-row");
   lookup(false, "SUCCEEDED");
   fireEvent.click(within(scope).getByRole("button", { name: /recheck operation/i }));
@@ -890,5 +891,63 @@ describe("Applications — role and lifecycle status consumers", () => {
     expect(await screen.findByText(/re-enroll required/i)).toBeInTheDocument();
     expect(screen.queryByText(/will run when the agent reconnects/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^deploy$/i })).toBeDisabled();
+  });
+
+  it("disables non-ONLINE hosts in the host dropdown with their status in the label (U5)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications")) return Promise.resolve(jsonResponse(noApps));
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    const selector = await screen.findByLabelText(/^Host$/i);
+    await waitFor(() => expect(selector).toBeEnabled());
+    const options = within(selector).getAllByRole("option");
+    const online = options.find((o) => o.textContent?.includes("web-01"))!;
+    const offline = options.find((o) => o.textContent?.includes("db-01"))!;
+    expect(online).toBeEnabled();
+    expect(offline).toBeDisabled();
+    expect(offline).toHaveTextContent("OFFLINE");
+    expect(online).toHaveTextContent("ONLINE");
+  });
+
+  it("shows the disabled reason as visible text next to Deploy, not only a tooltip (U6)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications")) return Promise.resolve(jsonResponse(noApps));
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse({ hosts: [{ id: "h-rev", hostname: "revoked-vm", status: "REVOKED" }], count: 1 }));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <Applications selectedHostId="h-rev" />
+      </MemoryRouter>,
+    );
+    const reason = await screen.findByRole("note");
+    expect(reason).toHaveTextContent(/Credential revoked/);
+    expect(screen.getByRole("button", { name: /^deploy$/i })).toBeDisabled();
+  });
+
+  it("shows a visible reason when Start is disabled because the app already runs (U6)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications")) return Promise.resolve(jsonResponse({ applications: [runningApp], count: 1 }));
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    const start = await screen.findByRole("button", { name: /^start$/i });
+    await waitFor(() => expect(start).toBeDisabled());
+    expect(screen.getByRole("note")).toHaveTextContent(/already running/i);
   });
 });

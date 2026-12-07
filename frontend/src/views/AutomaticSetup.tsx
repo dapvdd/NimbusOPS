@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { provisioning, type RunnerPinStatus, type SetupJob, type SetupPlan } from '../api/provisioning';
 import { Button } from '../ui/Button';
 import { ApiFailure } from '../api/client';
+import { formatTimestamp } from '../lib/format';
 import SetupHistory from './SetupHistory';
 import TargetRegistration from './TargetRegistration';
 
@@ -263,7 +264,7 @@ export default function AutomaticSetup() {
         <h3>Review target and proposed changes</h3>
         <dl>{Object.entries(plan.facts).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <ul>{plan.changes.map(change => <li key={change}>{change}</li>)}</ul>
-        <p>Approval expires at {new Date(plan.expires_at).toLocaleTimeString()}. Existing identities will never be overwritten.</p>
+        <p>Approval expires at {formatTimestamp(new Date(plan.expires_at).toISOString())}. Existing identities will never be overwritten.</p>
         <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I authorize these changes on this target.</label>
         <Button disabled={!confirmed || busy || Date.now() >= plan.expires_at} onClick={install}>Confirm installation</Button>
       </div>}

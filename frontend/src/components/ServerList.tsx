@@ -80,12 +80,12 @@ export function ServerList() {
                     : item.status === "STALE"
                       ? "bg-signal-warn"
                       : item.status === "REVOKED"
-                        ? "bg-purple-500"
+                        ? "bg-signal-revoked"
                         : "bg-signal-bad"
                 }`}
               />
               <span className="truncate">{item.name}</span>
-              <span className="ml-auto shrink-0 rounded-full border border-sky-200 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-ink-400">
+              <span className="ml-auto shrink-0 rounded-full border border-sky-200 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-ink-400">
                 {STATUS_META[item.status].label}
               </span>
             </Link>
