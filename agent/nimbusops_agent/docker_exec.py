@@ -547,12 +547,22 @@ class DockerExecutor:
         return self._inventory()
 
     def probe_status(self, port: int, timeout: float = 5.0) -> int | None:
-        """Exact HTTP status observed on the target's loopback port; None on error."""
+        """Exact HTTP status observed on the target's loopback port; None on error.
+
+        F1: the probe talks to loopback only, so it must not inherit the
+        host's proxy environment (``trust_env=False``): a dirty NO_PROXY such
+        as ``localhost,[::1]`` makes httpx raise InvalidURL (which is NOT an
+        httpx.HTTPError subclass) during client construction, turning a
+        successful deploy into UNKNOWN. InvalidURL and any construction
+        failure are probe failures (None), never escapes.
+        """
         try:
-            with httpx.Client(timeout=timeout) as client:
+            with httpx.Client(trust_env=False, timeout=timeout) as client:
                 resp = client.get(f"http://127.0.0.1:{port}/")
                 return int(resp.status_code)
         except httpx.HTTPError:
+            return None
+        except httpx.InvalidURL:
             return None
 
     def probe_http(self, port: int, timeout: float = 5.0) -> bool:

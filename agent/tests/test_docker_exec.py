@@ -312,6 +312,84 @@ def test_http_probe_failure_is_false_not_error():
     assert ok is False
 
 
+# --------------------------------------- F1: host proxy env must not break
+
+
+def test_probe_ignores_dirty_host_proxy_env(monkeypatch):
+    """F1 regression: bracketed IPv6 NO_PROXY entries must not break probes.
+
+    Host env like NO_PROXY="localhost,[::1]" made httpx.Client(trust_env=True)
+    raise InvalidURL during construction, turning a successful deploy into
+    UNKNOWN. The loopback probe must not inherit the host proxy environment.
+    """
+    monkeypatch.setenv("NO_PROXY", "localhost,[::1]")
+    monkeypatch.setenv("no_proxy", "localhost,[::1]")
+    ex = DockerExecutor(runner=FakeRunner())
+    # Closed port: probe must report failure (None/False), never raise.
+    assert ex.probe_status(1, timeout=0.3) is None
+    assert ex.probe_http(1, timeout=0.3) is False
+
+
+def test_probe_invalid_url_is_probe_failure_not_error(monkeypatch):
+    """F1 regression: InvalidURL is not an httpx.HTTPError subclass, so it
+    escaped the probe's except clause. It must be contained as a probe
+    failure (None/False), never escape the probe boundary."""
+    from agent.nimbusops_agent import docker_exec
+
+    def broken_client(*args, **kwargs):
+        raise docker_exec.httpx.InvalidURL("Invalid port: ':1]'")
+
+    monkeypatch.setattr(docker_exec.httpx, "Client", broken_client)
+    ex = DockerExecutor(runner=FakeRunner())
+    assert ex.probe_status(8080) is None
+    assert ex.probe_http(8080) is False
+
+
+def test_deploy_stays_succeeded_with_dirty_proxy_env(monkeypatch):
+    """F1 regression: a fully successful docker deploy must not become UNKNOWN
+    just because the host env carries a bracketed IPv6 proxy variable."""
+    monkeypatch.setenv("NO_PROXY", "localhost,[::1]")
+    monkeypatch.setenv("no_proxy", "localhost,[::1]")
+    runner = FakeRunner(
+        results=[
+            (0, "24.0.7", ""),
+            (0, "", ""),
+            (0, "", ""),
+            (0, "Up 2 minutes", ""),
+        ]
+    )
+    outcome = DockerExecutor(runner=runner).deploy(NGINX_TEMPLATE, deployment_id="dep-1")
+    assert outcome["status"] == "SUCCEEDED", outcome
+
+
+def test_probe_client_uses_trust_env_false(monkeypatch):
+    """F1 pin: the loopback probe client must never trust the host
+    environment (no proxy inheritance)."""
+    from agent.nimbusops_agent import docker_exec
+
+    captured: dict = {}
+
+    class FakeResp:
+        status_code = 200
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            captured.update(kwargs)
+
+        def get(self, url, **kwargs):
+            return FakeResp()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(docker_exec.httpx, "Client", FakeClient)
+    assert DockerExecutor(runner=FakeRunner()).probe_status(8080) == 200
+    assert captured.get("trust_env") is False
+
+
 # ------------------------------------------------- invalid command rejection
 
 
