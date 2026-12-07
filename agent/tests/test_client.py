@@ -218,3 +218,38 @@ def test_duplicate_result_with_terminal_status_is_acknowledged():
     ok, detail = s.submit_command_result("op-1", {"status": "SUCCEEDED"})
     assert ok is True
     assert detail == "ok"
+
+
+DIRTY_PROXY_ENV = {
+    "http_proxy": "http://proxy.corp.invalid:3128",
+    "https_proxy": "http://proxy.corp.invalid:3128",
+    # Reviewer repro: a bare "[::1]" entry makes httpx parse an invalid port
+    # (":1]") while building its proxy mounts.
+    "NO_PROXY": "localhost,127.0.0.1,::1,[::1],corp.invalid",
+}
+
+
+def test_sender_ignores_dirty_proxy_env_without_ca_bundle(monkeypatch):
+    """F6: the agent talks to the controller directly; host proxy env must not
+    reach httpx's client construction (it used to raise InvalidURL: ':1]')."""
+    for key, value in DIRTY_PROXY_ENV.items():
+        monkeypatch.setenv(key, value)
+    s = Sender(server_url="https://example.test", host_id="h1", agent_token="tok")
+    assert s._client.trust_env is False
+    s.close()
+
+
+def test_sender_ignores_dirty_proxy_env_with_ca_bundle(monkeypatch):
+    """Same for the custom-CA branch (verify=custom_ca_context(...))."""
+    import certifi
+
+    for key, value in DIRTY_PROXY_ENV.items():
+        monkeypatch.setenv(key, value)
+    s = Sender(
+        server_url="https://example.test",
+        host_id="h1",
+        agent_token="tok",
+        ca_bundle=certifi.where(),
+    )
+    assert s._client.trust_env is False
+    s.close()

@@ -51,10 +51,13 @@ class Sender:
         self.backoff_max = backoff_max
         self.retry_status = retry_status or RETRYABLE_STATUS
         self._sleep = sleep_fn
+        # F6: the agent only ever talks to the controller directly; the host's
+        # proxy environment must not be consulted (a dirty NO_PROXY such as
+        # "[::1]" makes httpx raise InvalidURL at construction time).
         self._client = (
-            httpx.Client(timeout=timeout, verify=custom_ca_context(ca_bundle))
+            httpx.Client(timeout=timeout, verify=custom_ca_context(ca_bundle), trust_env=False)
             if ca_bundle is not None
-            else httpx.Client(timeout=timeout)
+            else httpx.Client(timeout=timeout, trust_env=False)
         )
         # RC2 F04: authoritative dispatch flag from the last heartbeat.
         # None means "not yet told"; callers should treat that conservatively.
