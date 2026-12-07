@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from ..core.codes import ErrorCode
 from ..core.config import get_settings
 from ..core.errors import ApiError
-from ..models import DeploymentOperation, DeploymentTemplate, Host, ManagedDeployment, OperationEvent
+from ..models import DeploymentOperation, DeploymentTemplate, Host, HostEvent, ManagedDeployment, OperationEvent
 from ..schemas import AgentCommand, DeployRequest, OperationOut
 
 logger = logging.getLogger("nimbusops.deployments")
@@ -35,7 +35,7 @@ logger = logging.getLogger("nimbusops.deployments")
 IN_FLIGHT = ("QUEUED", "RUNNING")
 TERMINAL = ("SUCCEEDED", "FAILED", "UNKNOWN")
 
-OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART")
+OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART", "REMOVE")
 
 # Product contract: Docker Hub's linux/amd64 platform manifest, not a mutable
 # tag or multi-platform index. Keep the independently packaged agent aligned.
@@ -405,8 +405,14 @@ def _resolve_concurrent_conflict(
 
 
 def create_lifecycle_operation(db: Session, deployment_id: str, op_type: str) -> tuple[ManagedDeployment, DeploymentOperation, bool]:
-    """Queue START, STOP, or RESTART for an existing deployment (same dedup rules)."""
-    if op_type not in ("START", "STOP", "RESTART"):
+    """Queue START, STOP, RESTART, or REMOVE for an existing deployment (same dedup rules).
+
+    F2: REMOVE (undeploy) follows the lifecycle pattern exactly — dedup
+    in-flight, first-write-wins result, claim timeout reconciliation. The
+    ManagedDeployment row is deleted only in submit_result, and only when the
+    agent reports a SUCCEEDED REMOVE; FAILED/UNKNOWN keep the row.
+    """
+    if op_type not in ("START", "STOP", "RESTART", "REMOVE"):
         raise ApiError(422, ErrorCode.INVALID_OPERATION, f"op_type {op_type!r} not permitted")
     dep = _get_deployment_or_404(db, deployment_id)
 
@@ -565,10 +571,54 @@ def submit_result(
         current = db.get(DeploymentOperation, operation_id)
         return current, False
 
+    # Snapshot the acknowledged terminal state BEFORE any retirement delete:
+    # a successful REMOVE cascades the operation rows away with the deployment,
+    # so the response must be built from this detached copy, not a post-commit
+    # re-read (which would be None).
+    acknowledged = DeploymentOperation(
+        id=op.id,
+        deployment_id=op.deployment_id,
+        host_id=op.host_id,
+        op_type=op.op_type,
+        status=req.status,
+        claimed_at=op.claimed_at,
+        completed_at=now,
+        created_at=op.created_at,
+        updated_at=now,
+        claim_generation=op.claim_generation,
+        result_json=values.get("result_json"),
+        error_code=req.error_code,
+        error_message=(req.error_message or "")[:512] or None,
+    )
     db.add(OperationEvent(operation_id=operation_id, event="RESULT", detail=f"status={req.status}"))
+    if (
+        op.op_type == "REMOVE"
+        and req.status == "SUCCEEDED"
+    ):
+        # F2: a proven-successful REMOVE (agent-verified absence) retires the
+        # deployment row. The deployment's operation rows cascade with it (the
+        # pre-existing delete semantics for managed_deployments), so the
+        # durable audit trail is written to the append-only host_events table
+        # instead: it has no FK and survives the deployment. FAILED/UNKNOWN
+        # keep the row: the container state was not proven removed.
+        dep = db.get(ManagedDeployment, op.deployment_id)
+        if dep is not None:
+            db.delete(dep)
+            db.add(
+                HostEvent(
+                    host_id=op.host_id,
+                    event="DEPLOYMENT_REMOVED",
+                    actor="agent",
+                    detail=(
+                        f"REMOVE succeeded: deployment={op.deployment_id} "
+                        f"template={dep.template_key} container={dep.container_name} "
+                        "retired from the fleet"
+                    )[:512],
+                )
+            )
     db.commit()
     db.expire_all()
-    return db.get(DeploymentOperation, operation_id), True
+    return acknowledged, True
 
 
 def get_operation(db: Session, operation_id: str) -> DeploymentOperation:

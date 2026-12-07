@@ -259,7 +259,7 @@ class OperationOut(BaseModel):
     id: str
     deployment_id: str
     host_id: str
-    op_type: Literal["DEPLOY", "START", "STOP", "RESTART"]
+    op_type: Literal["DEPLOY", "START", "STOP", "RESTART", "REMOVE"]
     status: Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"]
     created_at: datetime
     updated_at: datetime
@@ -300,7 +300,8 @@ class DeployResponse(BaseModel):
     app_url: str | None = None
     deduplicated: bool = False
     # Phase 5: op type echoed (RESTART/START/STOP/DEPLOY) for UI clarity.
-    op_type: Literal["DEPLOY", "START", "STOP", "RESTART"] = "DEPLOY"
+    # F2: REMOVE (undeploy) added.
+    op_type: Literal["DEPLOY", "START", "STOP", "RESTART", "REMOVE"] = "DEPLOY"
 
 
 class ManagedAppOut(BaseModel):

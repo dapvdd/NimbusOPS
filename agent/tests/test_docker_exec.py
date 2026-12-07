@@ -406,3 +406,151 @@ def test_unknown_op_type_rejected():
     )
     assert outcome["status"] == "FAILED"
     assert outcome["error_code"] == "UNAPPROVED_OPERATION"
+
+
+# ------------------------------------------------------- F2: REMOVE op
+
+
+def _remove_command():
+    return {
+        "op_type": "REMOVE",
+        "deployment_id": "dep-1",
+        "template": NGINX_TEMPLATE,
+    }
+
+
+def test_remove_owned_stopped_container_succeeds():
+    """F2: REMOVE of an owned EXITED container stops-then-rms only if running;
+    here it is already stopped, so rm runs directly and success is verified."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "dep-1"},
+        results=[
+            (0, "24.0.7", ""),     # ensure_available
+            (0, "Exited (0) 2 minutes ago", ""),  # ps -a state check (running check)
+        ],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "SUCCEEDED", outcome
+    argvs = runner.calls
+    # Only rm after the running check said exited: no docker stop.
+    assert not any(c[:2] == ["docker", "stop"] for c in argvs)
+    rm = next(c for c in argvs if c[:2] == ["docker", "rm"])
+    assert rm[2] == NGINX_TEMPLATE["container_name"]
+
+
+def test_remove_owned_running_container_stops_first():
+    """F2: a running owned container is stopped first, then removed."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "dep-1"},
+        results=[
+            (0, "24.0.7", ""),     # ensure_available
+            (0, "Up 2 minutes", ""),  # running check -> running
+            (0, "", ""),           # docker stop
+        ],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "SUCCEEDED", outcome
+    argvs = runner.calls
+    stop = next(c for c in argvs if c[:2] == ["docker", "stop"])
+    rm = next(c for c in argvs if c[:2] == ["docker", "rm"])
+    assert stop[2] == NGINX_TEMPLATE["container_name"]
+    assert rm[2] == NGINX_TEMPLATE["container_name"]
+    # Order matters: stop precedes rm.
+    assert argvs.index(stop) < argvs.index(rm)
+
+
+def test_remove_absent_container_is_idempotent_success():
+    """F2: container already gone -> SUCCEEDED with already_absent=true; no
+    docker stop/rm argv is ever issued."""
+    runner = FakeRunner(
+        inspect_labels=None,  # inspect: No such object
+        results=[(0, "24.0.7", "")],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "SUCCEEDED", outcome
+    assert outcome["result"]["already_absent"] is True
+    assert not any(c[:2] in (["docker", "stop"], ["docker", "rm"]) for c in runner.calls)
+
+
+def test_remove_foreign_container_refused():
+    """F2: a container owned by another deployment is never touched:
+    FAILED UNAPPROVED_OPERATION, no stop/rm argv."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "someone-else"},
+        results=[(0, "24.0.7", "")],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "FAILED", outcome
+    assert outcome["error_code"] == "UNAPPROVED_OPERATION"
+    assert not any(c[:2] in (["docker", "stop"], ["docker", "rm"]) for c in runner.calls)
+
+
+def test_remove_unmanaged_label_refused():
+    """F2: no nimbusops.managed=true label -> not ours; refused, untouched."""
+    runner = FakeRunner(
+        inspect_labels={"other": "label"},
+        results=[(0, "24.0.7", "")],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "FAILED"
+    assert outcome["error_code"] == "UNAPPROVED_OPERATION"
+    assert not any(c[:2] in (["docker", "stop"], ["docker", "rm"]) for c in runner.calls)
+
+
+def test_remove_outside_prefix_rejected():
+    """F2: a container name outside the nimbusops- prefix is rejected before
+    any Docker call."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "dep-1"},
+        results=[(0, "24.0.7", "")],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(
+        {
+            "op_type": "REMOVE",
+            "deployment_id": "dep-1",
+            "template": {**NGINX_TEMPLATE, "container_name": "foreign-container"},
+        }
+    )
+    assert outcome["status"] == "FAILED"
+    assert outcome["error_code"] == "UNAPPROVED_OPERATION"
+
+
+def test_remove_rm_failure_is_typed_failure():
+    """F2: docker rm failing maps to FAILED DOCKER_FAILURE, not UNKNOWN."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "dep-1"},
+        results=[
+            (0, "24.0.7", ""),
+            (0, "Exited (0) 2 minutes ago", ""),
+            (1, "", "cannot remove: device or resource busy"),
+        ],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "FAILED"
+    assert outcome["error_code"] == "DOCKER_FAILURE"
+    assert "rm failed" in outcome["error_message"]
+
+
+def test_remove_verify_absence_after_rm():
+    """F2: after rm, the agent verifies the container is actually gone.
+    A still-present container is UNKNOWN VERIFY_FAILED, never SUCCEEDED."""
+    runner = FakeRunner(
+        inspect_labels={"nimbusops.managed": "true", "nimbusops.deployment": "dep-1"},
+        results=[
+            (0, "24.0.7", ""),
+            (0, "Exited (0) 2 minutes ago", ""),
+            (0, "", ""),
+            (0, "Up 2 minutes", ""),  # ps -a still shows the container
+        ],
+    )
+    ex = DockerExecutor(runner=runner)
+    outcome = ex.execute(_remove_command())
+    assert outcome["status"] == "UNKNOWN", outcome
+    assert outcome["error_code"] == "VERIFY_FAILED"

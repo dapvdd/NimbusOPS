@@ -166,6 +166,8 @@ class DockerExecutor:
                     deployment_id,
                     template.get("host_port"),
                 )
+            if op_type == "REMOVE":
+                return self._remove(template.get("container_name", ""), deployment_id)
             if op_type == "INVENTORY":
                 return self._inventory()
             raise ManagedResourceError(f"op_type {op_type!r} is not approved")
@@ -398,6 +400,12 @@ class DockerExecutor:
         """Public wrapper: stop a managed container and verify."""
         return self._stop(name, deployment_id)
 
+    def remove(
+        self, name: str, deployment_id: str
+    ) -> dict[str, Any]:
+        """Public wrapper: F2 REMOVE (undeploy) a managed container."""
+        return self._remove(name, deployment_id)
+
     def _start(
         self, name: str, deployment_id: str, host_port: int | None = None
     ) -> dict[str, Any]:
@@ -465,6 +473,98 @@ class DockerExecutor:
         return {
             "status": "SUCCEEDED",
             "result": {"container_state": state, "http_ok": None},
+        }
+
+    def _remove(self, name: str, deployment_id: str) -> dict[str, Any]:
+        """F2: undeploy a managed container (label-verified, fail-closed).
+
+        Ownership is proven first via _assert_owned (nimbusops.managed=true +
+        exact nimbusops.deployment id): a foreign or unmanaged container is
+        FAILED UNAPPROVED_OPERATION and never touched. A running owned
+        container is stopped before removal. An already-absent container is
+        idempotent SUCCEEDED (already_absent=true). After rm, absence is
+        verified — a still-present container is UNKNOWN VERIFY_FAILED, never
+        a fabricated success.
+        """
+        if not name.startswith(MANAGED_PREFIX):
+            raise ManagedResourceError(
+                f"container name {name!r} outside managed prefix"
+            )
+        self.ensure_available()
+        labels = self._inspect_labels(name)
+        if labels is None:
+            # Already gone: idempotent success, no Docker mutation.
+            return {
+                "status": "SUCCEEDED",
+                "result": {"already_absent": True},
+            }
+        if (
+            labels.get("nimbusops.managed") != "true"
+            or labels.get("nimbusops.deployment") != deployment_id
+        ):
+            # Foreign or unmanaged resource: refuse, do not touch.
+            raise ManagedResourceError(
+                f"container {name!r} is not owned by this deployment"
+            )
+
+        # Running? Stop first (best effort before rm).
+        code, out, _ = self._run(
+            ["docker", "ps", "--filter", f"name=^{name}$", "--format", "{{.Status}}"]
+        )
+        if code == 0 and parse_container_state(out) == "RUNNING":
+            code, _, err = self._run(["docker", "stop", name])
+            if code != 0:
+                return {
+                    "status": "FAILED",
+                    "error_code": "DOCKER_FAILURE",
+                    "error_message": f"stop before remove failed: {err.strip()[:300]}",
+                }
+
+        code, _, err = self._run(["docker", "rm", name])
+        if code != 0:
+            msg = err.strip()[:300]
+            if "no such object" in msg.lower() or "no such container" in msg.lower():
+                # Raced away between inspect and rm: absence is the goal.
+                return {
+                    "status": "SUCCEEDED",
+                    "result": {"already_absent": True},
+                }
+            return {
+                "status": "FAILED",
+                "error_code": "DOCKER_FAILURE",
+                "error_message": f"rm failed: {msg}",
+            }
+
+        # Verify actual absence (evidence, not trust).
+        code, out, _ = self._run(
+            [
+                "docker",
+                "ps",
+                "-a",
+                "--filter",
+                f"name=^{name}$",
+                "--format",
+                "{{.Status}}",
+            ]
+        )
+        if code != 0:
+            return {
+                "status": "UNKNOWN",
+                "error_code": "VERIFY_FAILED",
+                "error_message": f"remove state unverified: docker ps failed (exit={code})",
+            }
+        if parse_container_state(out) is not None:
+            return {
+                "status": "UNKNOWN",
+                "error_code": "VERIFY_FAILED",
+                "error_message": (
+                    "container still present after docker rm "
+                    f"(state={parse_container_state(out)!r})"
+                ),
+            }
+        return {
+            "status": "SUCCEEDED",
+            "result": {"already_absent": False},
         }
 
     # ------------------------------------------------------------ probe

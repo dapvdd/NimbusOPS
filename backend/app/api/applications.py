@@ -139,6 +139,26 @@ def restart_app(
     return _op_response(db, dep, op_row, dedup)
 
 
+@router.post("/applications/{deployment_id}/remove", response_model=DeployResponse, status_code=202)
+def remove_app(
+    deployment_id: str,
+    op: object = Depends(require_operator(role="ADMIN")),
+    db: Session = Depends(get_db),
+) -> DeployResponse:
+    """F2: queue a REMOVE (undeploy) for the deployment's managed container.
+
+    Same gates as the other lifecycle ops: ADMIN session and
+    docker_enabled=true on the target host. The agent only ever touches a
+    container labeled nimbusops.managed=true with a matching
+    nimbusops.deployment id; on a SUCCEEDED result the deployment row is
+    retired server-side. FAILED/UNKNOWN keep the row.
+    """
+    dep = svc._get_deployment_or_404(db, deployment_id)
+    _require_docker_enabled(db, dep.host_id)
+    dep, op_row, dedup = svc.create_lifecycle_operation(db, deployment_id, "REMOVE")
+    return _op_response(db, dep, op_row, dedup)
+
+
 @router.get("/applications/{deployment_id}/container-state", response_model=ContainerStateResponse)
 def container_state(deployment_id: str, db: Session = Depends(get_db)) -> ContainerStateResponse:
     return ContainerStateResponse(**svc.get_container_state(db, deployment_id))

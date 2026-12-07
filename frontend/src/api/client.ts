@@ -183,6 +183,8 @@ export const api = {
     request<DeployResponse>(`/applications/${encodeURIComponent(deploymentId)}/start`, { method: "POST" }),
   stopApp: (deploymentId: string) =>
     request<DeployResponse>(`/applications/${encodeURIComponent(deploymentId)}/stop`, { method: "POST" }),
+  removeApp: (deploymentId: string) =>
+    request<DeployResponse>(`/applications/${encodeURIComponent(deploymentId)}/remove`, { method: "POST" }),
   getOperation: (operationId: string) =>
     request<Operation>(`/operations/${encodeURIComponent(operationId)}`),
   // Phase 5 (FR-08): operation history with filters.

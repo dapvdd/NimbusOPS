@@ -78,7 +78,7 @@ export interface ApiErrorBody {
 // ---------------------------------------------------------------- Phase 2
 
 export type OperationStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
-export type OpType = "DEPLOY" | "START" | "STOP" | "RESTART";
+export type OpType = "DEPLOY" | "START" | "STOP" | "RESTART" | "REMOVE";
 export type ContainerState =
   | "CREATED"
   | "RUNNING"

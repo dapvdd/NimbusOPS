@@ -16,6 +16,7 @@ import type {
   TemplateListResponse,
 } from "../api/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel } from "../components/StatePanels";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { formatTimestamp } from "../lib/format";
 
 const TERMINAL: Operation["status"][] = ["SUCCEEDED", "FAILED", "UNKNOWN"];
@@ -221,6 +222,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   const admin = useAdmin();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const tracking = useAdmittedOperation(`lifecycle:${app.deployment_id}`, onAction);
   const deploymentTracking = useAdmittedOperation(`deploy:${app.host_id}:${app.template_key}`, onAction, true);
   const op = app.last_operation;
@@ -241,6 +243,22 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
     } catch (err) {
       tracking.reject();
       setError(err instanceof ApiFailure ? err.message : "Request failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const removeApp = async () => {
+    if (!admin || busy || tracking.unresolved || inFlight || !tracking.begin()) return;
+    setBusy("remove");
+    setError(null);
+    try {
+      const response = await api.removeApp(app.deployment_id);
+      tracking.admit(response.operation_id);
+      setConfirmingRemove(false);
+    } catch (err) {
+      tracking.reject();
+      setError(err instanceof ApiFailure ? err.message : "Remove request failed");
     } finally {
       setBusy(null);
     }
@@ -329,6 +347,15 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
             >
               {busy === "stop" ? "Stopping…" : "Stop"}
             </button>
+            <button
+              onClick={() => setConfirmingRemove(true)}
+              disabled={inFlight || tracking.unresolved || busy !== null}
+              title={admissionBlockReason ?? undefined}
+              data-testid="remove-button"
+              className="nimbus-quiet-button rounded-lg border border-red-300 bg-surface-1 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Remove
+            </button>
           </>
         )}
         <button
@@ -338,6 +365,25 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
           Refresh state
         </button>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmingRemove}
+        title={`Remove ${app.container_name}?`}
+        description="This stops and deletes the managed container, then removes the application from the fleet list."
+        consequences={[
+          "The container is stopped first if it is running, then deleted (docker rm).",
+          "The application disappears from this list when the removal is confirmed SUCCEEDED.",
+          "Files or images on the host are not cleaned up; only the labeled container is removed.",
+        ]}
+        expectedValue={app.container_name}
+        inputLabel={`Type the container name ${app.container_name} to confirm`}
+        confirmLabel={busy === "remove" ? "Removing…" : "Remove application"}
+        variant="danger"
+        busy={busy === "remove"}
+        error={error}
+        onConfirm={() => void removeApp()}
+        onClose={() => { if (busy !== "remove") setConfirmingRemove(false); }}
+      />
     </div>
   );
 }

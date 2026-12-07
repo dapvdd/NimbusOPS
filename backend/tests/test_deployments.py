@@ -684,3 +684,186 @@ def test_unauthed_mutation_rejected(client, online_host):
         json={"host_id": host_id, "template_key": "nginx-demo"},
     )
     assert ok.status_code == 202
+
+
+# ------------------------------------------------------------ F2: REMOVE op
+
+
+def test_deploy_then_remove_end_to_end(client, online_host):
+    """F2: deploy -> agent SUCCEEDED -> REMOVE -> agent SUCCEEDED -> row gone.
+
+    The REMOVE operation follows the existing lifecycle pattern exactly:
+    202 QUEUED for ADMIN with docker_enabled, claim via poll, first-write-wins
+    result. On a SUCCEEDED REMOVE the ManagedDeployment row is deleted so the
+    managed-app list becomes empty; history rows survive (FK cascade is
+    explicit on delete only).
+    """
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    # Applications list shows one app before removal.
+    assert client.get("/api/v1/applications").json()["count"] == 1
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    assert body["status"] == "QUEUED"
+    assert body["op_type"] == "REMOVE"
+    assert body["deployment_id"] == dep_id
+
+    # Agent claims the REMOVE and reports success (already-absent is also fine).
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == body["operation_id"])
+    assert cmd["op_type"] == "REMOVE"
+    assert cmd["template"]["container_name"].startswith("nimbusops-")
+    result = client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={"status": "SUCCEEDED", "result": {"already_absent": False}},
+        headers=auth_headers(host_id, token),
+    )
+    assert result.status_code == 200
+    assert result.json()["status"] == "SUCCEEDED"
+
+    # The deployment row is gone: list is empty, detail 404.
+    assert client.get("/api/v1/applications").json()["count"] == 0
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 404
+    # The append-only host audit trail records the retirement (the operation
+    # rows cascade with the deployment row by the pre-existing semantics).
+    events = client.get(f"/api/v1/hosts/{host_id}/events").json()
+    removal_events = [e for e in events["events"] if e["event"] == "DEPLOYMENT_REMOVED"]
+    assert removal_events, f"expected DEPLOYMENT_REMOVED in host events: {events}"
+    assert dep_id in (removal_events[0]["detail"] or "")
+
+
+def test_remove_failed_keeps_deployment_row(client, online_host):
+    """F2: a FAILED/UNKNOWN REMOVE never deletes the deployment row."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 202
+    remove_op_id = resp.json()["operation_id"]
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == remove_op_id)
+    # Agent reports failure: container belongs to someone else, row must stay.
+    client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={
+            "status": "FAILED",
+            "error_code": "UNAPPROVED_OPERATION",
+            "error_message": "container not owned by this deployment",
+        },
+        headers=auth_headers(host_id, token),
+    )
+    assert client.get("/api/v1/applications").json()["count"] == 1
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 200
+
+
+def test_remove_requires_auth_and_existing_deployment(client, online_host):
+    """F2: REMOVE follows the same gates: 401 unauthenticated, 404 unknown."""
+    unauth = client.post("/api/v1/applications/no-such-deployment/remove")
+    assert unauth.status_code == 401
+    assert unauth.json()["error"]["code"] == "OPERATOR_AUTH_REQUIRED"
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    unknown = client.post(
+        "/api/v1/applications/no-such-deployment/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert unknown.status_code == 404
+
+
+def test_remove_gated_by_docker_enabled(client, online_host):
+    """F2: REMOVE on a docker-disabled host is 403 DOCKER_NOT_AUTHORIZED (no op row)."""
+    from backend.tests.test_docker_authz import _login_admin
+
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    # Disable Docker again: REMOVE must be refused like other lifecycle ops.
+    admin = _login_admin(client)
+    from backend.tests.test_docker_authz import _patch_docker
+
+    assert _patch_docker(client, admin, host_id, False).status_code == 200
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "DOCKER_NOT_AUTHORIZED"
+
+
+def test_remove_dedup_inflight(client, online_host):
+    """F2: a second REMOVE while one is in-flight returns the SAME operation."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    first = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"})
+    assert first.status_code == 202
+    second = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"})
+    assert second.status_code == 202
+    assert second.json()["deduplicated"] is True
+    assert second.json()["operation_id"] == first.json()["operation_id"]
+
+
+def test_remove_unknown_result_keeps_row(client, online_host):
+    """F2: UNKNOWN remove outcome keeps the row (only SUCCEEDED deletes)."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    remove_op = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"}).json()
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == remove_op["operation_id"])
+    client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={"status": "UNKNOWN", "error_code": "TIMEOUT"},
+        headers=auth_headers(host_id, token),
+    )
+    assert client.get("/api/v1/applications").json()["count"] == 1
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 200

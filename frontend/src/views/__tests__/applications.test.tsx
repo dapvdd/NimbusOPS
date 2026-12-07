@@ -739,6 +739,113 @@ describe("Applications — lifecycle controls", () => {
   });
 });
 
+describe("Applications — remove (undeploy)", () => {
+  it("shows Remove button for ADMIN; confirm dialog names the container; typed name unlocks confirm", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications") && !init?.method) {
+          return Promise.resolve(jsonResponse({ applications: [runningApp], count: 1 }));
+        }
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    const removeBtn = await screen.findByTestId("remove-button");
+    expect(removeBtn).toBeInTheDocument();
+    fireEvent.click(removeBtn);
+    // Dialog appears, names the container, and confirm starts disabled.
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(runningApp.container_name);
+    const confirm = within(dialog).getByRole("button", { name: /remove application/i });
+    expect(confirm).toBeDisabled();
+    // Typing the exact container name enables confirm.
+    fireEvent.change(within(dialog).getByLabelText(/type the container name/i), {
+      target: { value: runningApp.container_name },
+    });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: /cancel/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("confirmed Remove POSTs to /remove, tracks the operation, and refreshes the list on SUCCEEDED", async () => {
+    const removeCalls: string[] = [];
+    let listCalls = 0;
+    let removeStatus = "QUEUED";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.includes("/applications/dep-1/remove") && init?.method === "POST") {
+          removeCalls.push(url);
+          return Promise.resolve(jsonResponse({
+            operation_id: "op-remove",
+            deployment_id: "dep-1",
+            host_id: "h-1",
+            template_key: "nginx-demo",
+            status: "QUEUED",
+            container_name: runningApp.container_name,
+            app_url: "http://localhost:18080/",
+            deduplicated: false,
+            op_type: "REMOVE",
+          }));
+        }
+        if (url.includes("/operations/op-remove")) {
+          return Promise.resolve(jsonResponse({
+            id: "op-remove",
+            deployment_id: "dep-1",
+            host_id: "h-1",
+            op_type: "REMOVE",
+            status: removeStatus,
+            result: { already_absent: false },
+          }));
+        }
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications") && !init?.method) {
+          listCalls += 1;
+          // After the remove succeeds the app is gone from the fleet.
+          return Promise.resolve(jsonResponse(
+            removeStatus === "SUCCEEDED" ? noApps : { applications: [runningApp], count: 1 },
+          ));
+        }
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    fireEvent.click(await screen.findByTestId("remove-button"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/type the container name/i), {
+      target: { value: runningApp.container_name },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /remove application/i }));
+    await waitFor(() => expect(removeCalls.length).toBe(1));
+    // Operation tracking shows the REMOVE op; then it succeeds and the list refreshes.
+    expect(await screen.findByText("op-remove")).toBeInTheDocument();
+    removeStatus = "SUCCEEDED";
+    fireEvent.click(screen.getByRole("button", { name: /recheck operation/i }));
+    await waitFor(() => expect(screen.queryByTestId("app-row")).not.toBeInTheDocument());
+    expect(screen.getByTestId("empty-panel")).toBeInTheDocument();
+  });
+
+  it("VIEWER never sees a Remove control", async () => {
+    authState.admin = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/templates")) return Promise.resolve(jsonResponse(templates));
+        if (url.includes("/applications")) return Promise.resolve(jsonResponse({ applications: [runningApp], count: 1 }));
+        if (url.includes("/hosts")) return Promise.resolve(jsonResponse(hosts));
+        return Promise.resolve(jsonResponse({}, 404));
+      }),
+    );
+    renderView();
+    await screen.findByText(runningApp.container_name);
+    expect(screen.queryByTestId("remove-button")).not.toBeInTheDocument();
+  });
+});
+
 describe("Applications — role and lifecycle status consumers", () => {
   it("VIEWER has no deploy, start, or stop control in the DOM", async () => {
     authState.admin = false;
