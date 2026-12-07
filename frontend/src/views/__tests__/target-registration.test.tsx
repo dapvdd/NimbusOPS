@@ -87,6 +87,7 @@ it('shows the target-facing origin and sends an explicit CA path', async () => {
   vi.spyOn(provisioning, 'setupContract').mockResolvedValue({
     provisioning_origin: 'https://127.0.0.1:28443',
     agent_artifact: 'agent.tar.gz', agent_sha256: 'a'.repeat(64),
+    approval_ttl_ms: 1_800_000,
     ssh: {authentication: 'SSH key', host_key_verification: 'pinned known_hosts',
       password_auth: false, keyboard_interactive: false, agent_forwarding: false},
     target_prerequisites: ['Non-interactive sudo for the pinned installer'],

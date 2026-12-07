@@ -25,6 +25,7 @@ from ..provisioning.registration import (
 from ..provisioning.runner import pin_status
 from ..provisioning.transport import prepare_transport
 from ..services.provisioning import (
+    approval_ttl_ms,
     confirm_plan,
     confirmation_hash,
     recover_confirmation,
@@ -155,6 +156,9 @@ def setup_contract(op: Annotated[Operator, Depends(admin)]) -> dict[str, Any]:
         "provisioning_origin": os.environ.get("NIMBUSOPS_PROVISIONING_ORIGIN", ""),
         "agent_artifact": AGENT_RELEASE,
         "agent_sha256": AGENT_SHA256,
+        # F4: the approval window an operator can actually rely on when
+        # reviewing facts before confirming (env-configurable, default 30 min).
+        "approval_ttl_ms": approval_ttl_ms(),
         "ssh": {
             "authentication": "SSH key",
             "host_key_verification": "pinned in controller known_hosts (StrictHostKeyChecking=yes)",

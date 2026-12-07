@@ -20,6 +20,8 @@ export interface PinnedHostKey {
 }
 export interface SetupContract {
   provisioning_origin: string; agent_artifact: string; agent_sha256: string;
+  /** F4: approval-plan TTL in ms the operator can rely on (default 30 min). */
+  approval_ttl_ms: number;
   ssh: {
     authentication: string; host_key_verification: string;
     password_auth: boolean; keyboard_interactive: boolean; agent_forwarding: boolean;
