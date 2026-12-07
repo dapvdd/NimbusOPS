@@ -35,6 +35,18 @@ def _require_docker_enabled(db: Session, host_id: str) -> Host:
     host = db.get(Host, host_id)
     if host is None:
         raise ApiError(404, ErrorCode.HOST_NOT_FOUND, f"host {host_id} not found")
+    # F3: a revoked host refuses all Docker mutations server-side (409), not
+    # just in the UI. Both stored spellings count (is_revoked flag; the
+    # tombstoned enrollment_status="REVOKED"), matching public.py's effective
+    # revocation view. Offline hosts are deliberately NOT rejected here:
+    # queueing until the agent reconnects is the documented design.
+    revoked = bool(host.is_revoked) or host.enrollment_status == "REVOKED"
+    if revoked:
+        raise ApiError(
+            409,
+            ErrorCode.HOST_REVOKED,
+            "host credential is revoked; re-enroll the host before any application operation",
+        )
     if not host.docker_enabled:
         raise ApiError(
             403,

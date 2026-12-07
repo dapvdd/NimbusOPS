@@ -221,3 +221,79 @@ def test_viewer_can_read_but_not_mutate(client, online_host):
     )
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "OPERATOR_FORBIDDEN"
+
+
+# ------------------------------------------------- F3: revoked host deploy gate
+
+
+def _revoke(client, admin, host_id):
+    return client.delete(f"/api/v1/hosts/{host_id}", headers={"Authorization": f"Bearer {admin}"})
+
+
+def test_deploy_to_revoked_host_409(client, online_host):
+    """F3: a revoked host must refuse DEPLOY server-side (409 HOST_REVOKED),
+    not rely on the UI holding the button."""
+    admin = _login_admin(client)
+    host_id, _ = online_host
+    assert _patch_docker(client, admin, host_id, True).status_code == 200
+    assert _revoke(client, admin, host_id).status_code == 200
+    resp = client.post(
+        "/api/v1/applications/deploy",
+        headers={"Authorization": f"Bearer {admin}"},
+        json={"host_id": host_id, "template_key": "nginx-demo"},
+    )
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["error"]["code"] == "HOST_REVOKED"
+    # No operation row was created.
+    from sqlalchemy import select
+
+    from backend.app.models import DeploymentOperation
+
+    with _db() as db:
+        assert db.scalars(select(DeploymentOperation).where(DeploymentOperation.host_id == host_id)).all() == []
+
+
+def test_lifecycle_ops_to_revoked_host_409(client, online_host):
+    """F3: START/STOP/RESTART/REMOVE on a revoked host's deployment are all
+    409 HOST_REVOKED — the whole mutation family is gated server-side."""
+    admin = _login_admin(client)
+    host_id, _ = online_host
+    assert _patch_docker(client, admin, host_id, True).status_code == 200
+    dep = client.post(
+        "/api/v1/applications/deploy",
+        headers={"Authorization": f"Bearer {admin}"},
+        json={"host_id": host_id, "template_key": "nginx-demo"},
+    ).json()
+    dep_id = dep["deployment_id"]
+    assert _revoke(client, admin, host_id).status_code == 200
+    for action in ("start", "stop", "restart", "remove"):
+        resp = client.post(
+            f"/api/v1/applications/{dep_id}/{action}",
+            headers={"Authorization": f"Bearer {admin}"},
+        )
+        assert resp.status_code == 409, (action, resp.text)
+        assert resp.json()["error"]["code"] == "HOST_REVOKED"
+
+
+def test_offline_host_deploy_still_queues(client, online_host):
+    """F3 pin: offline hosts are NOT rejected — queueing until the agent
+    reconnects is deliberate design and must not change."""
+    admin = _login_admin(client)
+    host_id, _ = online_host
+    assert _patch_docker(client, admin, host_id, True).status_code == 200
+    # Make the host OFFLINE: no heartbeat within the offline threshold.
+    from datetime import datetime, timedelta, timezone
+
+    from backend.app.models import Host
+
+    with _db() as db:
+        host = db.get(Host, host_id)
+        host.last_seen_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        db.commit()
+    resp = client.post(
+        "/api/v1/applications/deploy",
+        headers={"Authorization": f"Bearer {admin}"},
+        json={"host_id": host_id, "template_key": "nginx-demo"},
+    )
+    assert resp.status_code == 202, resp.text
+    assert resp.json()["status"] == "QUEUED"
