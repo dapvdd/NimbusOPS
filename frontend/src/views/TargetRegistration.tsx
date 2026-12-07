@@ -81,7 +81,7 @@ export default function TargetRegistration({onRegistered}: Props) {
 
     .registration-form {
       display: flex; flex-direction: column; gap: 16px;
-      background: rgba(255, 255, 255, 0.92); border: 1px solid #bae6fd;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #7dd3fc;
       border-radius: 12px; padding: 24px;
     }
     .registration-intro { display: flex; flex-direction: column; gap: 6px; }
@@ -92,7 +92,7 @@ export default function TargetRegistration({onRegistered}: Props) {
     .registration-field select,
     section[aria-label="Automatic Setup"] > label:has(> select) select {
       box-sizing: border-box; width: 100%; padding: 10px 12px;
-      border: 1px solid #bae6fd; border-radius: 8px; background: #ffffff;
+      border: 1px solid #7dd3fc; border-radius: 8px; background: #ffffff;
       color: #1e293b; font-size: 0.875rem; line-height: 1.25rem;
     }
     .registration-field input::placeholder { color: #64748b; }
@@ -103,7 +103,7 @@ export default function TargetRegistration({onRegistered}: Props) {
     .registration-note { margin: 0; max-width: 72ch; color: #475569; font-size: 0.8125rem; line-height: 1.6; }
     .registration-verification { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-top: 16px; }
     .registration-verification p {
-      flex: 1 1 320px; margin: 0; padding: 10px 12px; border: 1px solid #7dd3fc;
+      flex: 1 1 320px; margin: 0; padding: 10px 12px; border: 1px solid #0ea5e9;
       border-radius: 8px; background: #f0f9ff; color: #0c4a6e; font-size: 0.8125rem; line-height: 1.6;
     }
     .registration-executor { margin-top: 12px; padding: 12px; border: 1px solid #e0f2fe; border-radius: 8px; background: rgba(240, 249, 255, 0.8); }
@@ -113,7 +113,7 @@ export default function TargetRegistration({onRegistered}: Props) {
     .registration-form summary { cursor: pointer; color: #0369a1; font-size: 0.875rem; font-weight: 600; }
     .registration-prep-body {
       margin-top: 16px; padding: 16px 20px;
-      background: rgba(240, 249, 255, 0.85); border: 1px solid #bae6fd;
+      background: rgba(240, 249, 255, 0.85); border: 1px solid #7dd3fc;
       border-radius: 10px; display: flex; flex-direction: column; gap: 14px;
     }
     .registration-prep-body > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -152,7 +152,7 @@ export default function TargetRegistration({onRegistered}: Props) {
 
     section[aria-label="Setup job history"] {
       display: flex; flex-direction: column; gap: 12px;
-      background: rgba(255, 255, 255, 0.92); border: 1px solid #bae6fd;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #7dd3fc;
       border-radius: 12px; padding: 24px;
     }
     section[aria-label="Setup job history"] > * { margin-top: 0 !important; }

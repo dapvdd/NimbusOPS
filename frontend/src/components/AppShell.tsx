@@ -63,12 +63,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <div className="min-w-0 flex min-h-screen flex-col">
       <CloudBackdrop />
-      <header className="relative z-10 border-b border-sky-300 bg-surface-1/90 backdrop-blur sticky top-0 shadow-[0_2px_12px_rgba(14,165,233,0.06)]">
+      <header className="relative z-10 border-b border-border-strong bg-surface-1/90 backdrop-blur sticky top-0 shadow-[0_2px_12px_rgba(14,165,233,0.06)]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-14 flex items-center gap-6">
           <NavLink to="/" className="flex items-center gap-2.5 shrink-0">
             <NimbusMark size={28} />
-            <span className="rounded-lg border border-sky-300 bg-surface-2 px-2 py-1 font-bold tracking-tight text-sky-800">NimbusOps</span>
-            <span className="hidden sm:inline text-[11px] uppercase tracking-widest text-sky-700 border border-sky-200 bg-sky-50 rounded-full px-2 py-0.5">
+            <span className="rounded-lg border border-border-strong bg-surface-2 px-2 py-1 font-bold tracking-tight text-sky-800">NimbusOps</span>
+            <span className="hidden sm:inline text-[11px] uppercase tracking-widest text-sky-700 border border-border-subtle bg-sky-50 rounded-full px-2 py-0.5">
               RC2
             </span>
           </NavLink>
@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="relative z-[1] flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-6">{children}</main>
-      <footer className="relative z-[1] border-t border-sky-300 bg-surface-1/80 text-xs text-ink-400 backdrop-blur">
+      <footer className="relative z-[1] border-t border-border-strong bg-surface-1/80 text-xs text-ink-400 backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-10 flex items-center justify-between">
           <span>NimbusOps — infrastructure console</span>
           <span>Timestamps in UTC (WIB in parentheses)</span>

@@ -262,7 +262,7 @@ export default function Overview() {
         </p>
       </div>
 
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-sky-300 bg-surface-3/80 px-4 py-3 text-sm shadow-sm" data-testid="fleet-summary">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-border-strong bg-surface-3/80 px-4 py-3 text-sm shadow-sm" data-testid="fleet-summary">
         <span className="font-mono font-semibold text-ink-100" data-testid="count-registered">{hostList.length}</span> registered
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-emerald-700" data-testid="count-online">{counts.online}</span> online
@@ -308,7 +308,7 @@ export default function Overview() {
         </div>
 
         {attention.length === 0 ? (
-          <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 text-sm text-ink-400 shadow-sm">
+          <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 text-sm text-ink-400 shadow-sm">
             Nothing needs attention right now.
           </div>
         ) : (
@@ -349,10 +349,10 @@ export default function Overview() {
             detail="Enroll a host agent to see telemetry here. See docs/DEVELOPMENT.md for the enrollment command."
           />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-sky-300 bg-surface-3/80 shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-border-strong bg-surface-3/80 shadow-sm">
             <table className="w-full min-w-[840px] text-sm" data-testid="fleet-table">
               <thead>
-                <tr className="border-b border-sky-300 text-left text-[11px] uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-border-strong text-left text-[11px] uppercase tracking-wider text-ink-400">
                   <th className="px-4 py-2 font-medium">Host</th>
                   <th className="px-4 py-2 font-medium">Status</th>
                   <th className="px-4 py-2 font-medium">Heartbeat age</th>
@@ -375,7 +375,7 @@ export default function Overview() {
       <section
         data-testid="recent-operations"
         aria-labelledby="recent-operations-title"
-        className="space-y-3 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+        className="space-y-3 rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm"
       >
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="recent-operations-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
@@ -437,7 +437,7 @@ function FleetRow({ host }: { host: Host }) {
   const heartbeatAge = ageSeconds(host.last_seen_at);
 
   return (
-    <tr className="border-b border-sky-300 last:border-0 align-top" data-testid="fleet-row">
+    <tr className="border-b border-border-strong last:border-0 align-top" data-testid="fleet-row">
       <td className="px-4 py-3">
         <Link to={`/servers/${host.id}`} className="font-medium text-ink-100 hover:text-sky-800">
           {host.hostname}

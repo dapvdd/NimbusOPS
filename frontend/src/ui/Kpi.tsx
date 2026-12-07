@@ -30,7 +30,7 @@ export function Kpi({
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-xs font-medium text-ink-400">{label}</p>
         {stale && (
-          <span className="rounded-full border border-sky-200 bg-surface-2 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-400">
+          <span className="rounded-full border border-border-subtle bg-surface-2 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-400">
             Last known
           </span>
         )}

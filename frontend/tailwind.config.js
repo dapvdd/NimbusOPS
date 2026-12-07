@@ -40,11 +40,17 @@ export default {
           3: "#E4EFF8",
           muted: "#DCEAF5",
           elevated: "#F5FAFE",
-          border: "#7DD3FC",
+          // U9a: follows border.strong (sky-500) so component edges read at
+          // WCAG 1.4.11 3:1; was #7DD3FC (~1.6:1 on surface-1).
+          border: "#0EA5E9",
         },
         border: {
-          subtle: "#BAE6FD",
-          strong: "#7DD3FC",
+          // U9a: subtle was #BAE6FD (~1.35:1) and strong #7DD3FC (~1.6:1) —
+          // barely visible component boundaries. New mapping keeps the
+          // Sky & Cloud family: subtle = old strong, strong = sky-500
+          // (~2.9:1 on white/surface-1, 3:1 vs surface-2/3).
+          subtle: "#7DD3FC",
+          strong: "#0EA5E9",
         },
         signal: {
           ok: "#059669",

@@ -102,7 +102,7 @@ export default function Settings() {
         <p className="text-sm text-ink-400">Your account, control-plane health, and deployment reference.</p>
       </div>
 
-      <section aria-labelledby="account-title" className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+      <section aria-labelledby="account-title" className="space-y-4 rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm">
         <h2 id="account-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
           Account
         </h2>
@@ -133,7 +133,7 @@ export default function Settings() {
         )}
       </section>
 
-      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+      <section aria-labelledby="control-plane-title" className="space-y-4 rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 id="control-plane-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
             Control plane
@@ -204,7 +204,7 @@ export default function Settings() {
       <section
         data-testid="deployment-reference"
         aria-labelledby="deployment-title"
-        className="space-y-4 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+        className="space-y-4 rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm"
       >
         <h2 id="deployment-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
           Deployment reference
@@ -238,7 +238,7 @@ export default function Settings() {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-sky-300 bg-surface-1/80 p-3">
+    <div className="rounded-xl border border-border-strong bg-surface-1/80 p-3">
       <dt className="text-[11px] uppercase tracking-wider text-ink-400">{label}</dt>
       <dd className="mt-1 truncate font-mono text-ink-100" title={value}>
         {value}

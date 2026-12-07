@@ -96,7 +96,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
             className={`rounded-full border px-3 py-1 text-xs ${
               statusFilter === s
                 ? "border-sky-500 bg-sky-50 text-sky-700"
-                : "border-sky-200 text-ink-300"
+                : "border-border-subtle text-ink-300"
             }`}
           >
             {s}
@@ -131,7 +131,7 @@ export default function Activity({ hostId }: { hostId?: string }) {
           className={
             i === 0
               ? "rounded-2xl border-2 border-sky-500 bg-surface-3 p-4 shadow-sm"
-              : "rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+              : "rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm"
           }
         >
           <h2 className="nimbus-heading font-mono text-sm">

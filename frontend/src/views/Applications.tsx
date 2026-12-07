@@ -266,7 +266,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   };
 
   return (
-    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm" data-testid="app-row">
+    <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm" data-testid="app-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="nimbus-tag">{app.container_name}</p>
@@ -365,7 +365,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
         )}
         <button
           onClick={onAction}
-          className="nimbus-quiet-button rounded-lg border border-sky-300 bg-surface-1 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-50"
+          className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-50"
         >
           Refresh state
         </button>
@@ -472,7 +472,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
 
       {/* Deploy panel — ADMIN only; VIEWER never gets a disabled action. */}
       {admin && (
-      <section className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+      <section className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm">
         <h2 className="nimbus-heading text-sm font-medium text-ink-100">Deploy new application</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-xs text-ink-300">
@@ -481,7 +481,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               disabled={Boolean(selectedHostId)}
               value={hostId}
               onChange={(e) => setHostId(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-border-strong bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {hosts.length === 0 && <option value="">No hosts enrolled</option>}
               {hosts.map((h) => (
@@ -497,7 +497,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               value={templateKey}
               disabled={(templates?.templates.length ?? 0) <= 1}
               onChange={(e) => setTemplateKey(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-border-strong bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {(templates?.templates ?? []).map((t) => (
                 <option key={t.key} value={t.key}>

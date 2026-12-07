@@ -108,7 +108,7 @@ export function RotateCredentialDialog({
               value={issued.token}
             />
 
-            <div className="rounded-lg border border-sky-300 bg-surface-3/70 p-3 text-xs text-ink-300 space-y-1">
+            <div className="rounded-lg border border-border-strong bg-surface-3/70 p-3 text-xs text-ink-300 space-y-1">
               <p data-testid="grace-deadline" className="font-medium text-ink-200">
                 Grace ends {formatTimestamp(issued.graceUntil)}: update the agent before then.
               </p>

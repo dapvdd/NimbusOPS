@@ -79,7 +79,7 @@ export default function Servers() {
       <label className="block text-sm">
         <span className="text-ink-200">Search servers</span>
         <input
-          className="nimbus-control mt-2 block w-full rounded-lg border border-sky-300 bg-surface-1 p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
+          className="nimbus-control mt-2 block w-full rounded-lg border border-border-strong bg-surface-1 p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by server name…"
@@ -97,7 +97,7 @@ export default function Servers() {
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               filter === v
                 ? "border-signal-info bg-signal-info/10 text-sky-800"
-                : "nimbus-quiet-button border-sky-300 bg-surface-1 text-ink-300 hover:border-sky-300 hover:text-ink-200"
+                : "nimbus-quiet-button border-border-strong bg-surface-1 text-ink-300 hover:border-sky-500 hover:text-ink-200"
             }`}
           >
             {v}
@@ -150,7 +150,7 @@ export default function Servers() {
                   className={`rounded-2xl border p-5 shadow-sm ${
                     isRevoked
                       ? "border-signal-bad/40 bg-signal-bad/5"
-                      : "border-sky-300 bg-surface-3/80"
+                      : "border-border-strong bg-surface-3/80"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -166,12 +166,12 @@ export default function Servers() {
                   <p className="my-4 text-xs text-ink-300">
                     <span
                       className={`mr-2 rounded-full border px-2 py-0.5 ${
-                        isRevoked ? "border-signal-bad/40 text-red-700" : "border-sky-200"
+                        isRevoked ? "border-signal-bad/40 text-red-700" : "border-border-subtle"
                       }`}
                     >
                       {isRevoked ? "REVOKED" : "ACTIVE"}
                     </span>
-                    <span className="mr-2 rounded-full border border-sky-200 px-2 py-0.5">
+                    <span className="mr-2 rounded-full border border-border-subtle px-2 py-0.5">
                       {hostEnv(h)}
                     </span>
                     REAL · {h.enrollment_status}
@@ -200,7 +200,7 @@ export default function Servers() {
                   </div>
 
                   {admin && (
-                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-sky-300">
+                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-border-strong">
                       {isRevoked ? (
                         <Link
                           to={`/servers/${h.id}`}
@@ -228,7 +228,7 @@ export default function Servers() {
             {filteredAwaiting.map((t) => (
               <article
                 key={t.id}
-                className="rounded-2xl border border-dashed border-sky-300 bg-surface-2/70 p-5"
+                className="rounded-2xl border border-dashed border-border-strong bg-surface-2/70 p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="nimbus-tag text-lg">
@@ -242,7 +242,7 @@ export default function Servers() {
                 <p className="my-4 text-xs text-ink-400">
                   Bootstrap token issued · Expires in {countdownLabel(t.expires_at)}
                 </p>
-                <div className="rounded-xl border border-sky-300 bg-surface-3/80 p-3 text-xs text-ink-300">
+                <div className="rounded-xl border border-border-strong bg-surface-3/80 p-3 text-xs text-ink-300">
                   Not enrolled yet. Run the onboarding commands on the host to complete registration.
                 </div>
               </article>

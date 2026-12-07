@@ -46,6 +46,25 @@ describe("UI Primitives", () => {
       expect(screen.getByText("Action requires ADMIN role")).toBeInTheDocument();
     });
 
+    it("keeps a disabled secondary button legible: opacity 0.75 and readable ink on surface-2 (U9b)", () => {
+      render(<Button variant="secondary" disabled>Start</Button>);
+      const btn = screen.getByRole("button", { name: /start/i });
+      expect(btn).toBeDisabled();
+      expect(btn.className).toContain("disabled:opacity-75");
+      expect(btn.className).toContain("disabled:text-ink-500");
+      expect(btn.className).toContain("disabled:bg-surface-2");
+      expect(btn.className).toContain("disabled:cursor-not-allowed");
+      // The disabled secondary keeps a real component border (token strong), not a faded one.
+      expect(btn.className).toContain("disabled:border-border-strong");
+    });
+
+    it("keeps disabled primary at 0.75 opacity, not 0.5 (U9b)", () => {
+      render(<Button variant="primary" disabled>Deploy</Button>);
+      const btn = screen.getByRole("button", { name: /deploy/i });
+      expect(btn.className).toContain("disabled:opacity-75");
+      expect(btn.className).not.toContain("disabled:opacity-50");
+    });
+
     it("indicates loading with aria-busy and disabled state", () => {
       render(<Button loading>Submit</Button>);
       const btn = screen.getByRole("button", { name: /submit/i });

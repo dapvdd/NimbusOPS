@@ -5,7 +5,7 @@ export { InlineAlert } from "../ui/InlineAlert";
 
 export function LoadingPanel({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-10 text-center shadow-sm" data-testid="loading-panel">
+    <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-10 text-center shadow-sm" data-testid="loading-panel">
       <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-sky-200 border-t-sky-500" />
       <p className="mt-3 text-sm text-ink-300">{label}…</p>
     </div>
@@ -14,7 +14,7 @@ export function LoadingPanel({ label = "Loading" }: { label?: string }) {
 
 export function EmptyPanel({ title, detail }: { title: string; detail?: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-sky-300 bg-surface-2/70 p-10 text-center" data-testid="empty-panel">
+    <div className="rounded-2xl border border-dashed border-border-strong bg-surface-2/70 p-10 text-center" data-testid="empty-panel">
       <p className="text-sm font-medium text-ink-200">{title}</p>
       {detail && <p className="mt-1 text-xs text-ink-400">{detail}</p>}
     </div>

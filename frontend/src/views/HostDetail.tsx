@@ -204,14 +204,14 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
           </p>
         )}
         {events.length === 0 ? !eventsError && (
-          <p className="rounded-xl border border-dashed border-sky-300 bg-surface-2/70 p-6 text-center text-xs text-ink-400">
+          <p className="rounded-xl border border-dashed border-border-strong bg-surface-2/70 p-6 text-center text-xs text-ink-400">
             No events yet
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-sky-300 bg-surface-3/80">
+          <div className="overflow-x-auto rounded-xl border border-border-strong bg-surface-3/80">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="border-b border-sky-300 bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-border-strong bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
                   <th className="px-4 py-2 font-medium">Time (UTC + WIB)</th>
                   <th className="px-4 py-2 font-medium">Event</th>
                   <th className="px-4 py-2 font-medium">Actor</th>
@@ -222,7 +222,7 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
                   <tr
                     key={ev.id ?? i}
                     data-testid="host-event-item"
-                    className="border-b border-sky-300 last:border-0 font-mono text-xs"
+                    className="border-b border-border-strong last:border-0 font-mono text-xs"
                   >
                     <td className="px-4 py-2 text-ink-300">{formatTimestamp(ev.created_at)}</td>
                     <td className="px-4 py-2 font-semibold text-ink-100">{ev.event}</td>
@@ -238,7 +238,7 @@ export default function HostDetail({ view = "overview" }: { view?: "overview" | 
       <div>
         <h2 className="nimbus-heading mb-2 text-sm font-medium text-ink-200">Recent telemetry</h2>
         {!history || history.points.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-sky-300 bg-surface-2/70 p-6 text-center text-xs text-ink-400">
+          <p className="rounded-xl border border-dashed border-border-strong bg-surface-2/70 p-6 text-center text-xs text-ink-400">
             No telemetry recorded yet.
           </p>
         ) : (
@@ -261,7 +261,7 @@ function InfoPanel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+    <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm">
       <h3
         className={`mb-3 flex items-center gap-2 text-xs uppercase tracking-wider ${
           tone === "identity" ? "font-semibold text-ink-100" : "font-medium text-ink-300"
@@ -291,7 +291,7 @@ function EnvironmentSelector({ host, onChanged }: { host: Host; onChanged: () =>
   }, [host.environment]);
 
   if (!admin) {
-    return <span className="rounded-full border border-sky-200 px-2 py-0.5 text-xs text-ink-300">{host.environment}</span>;
+    return <span className="rounded-full border border-border-subtle px-2 py-0.5 text-xs text-ink-300">{host.environment}</span>;
   }
 
   const change = async (next: "PRIVATE" | "PUBLIC-CLOUD") => {
@@ -315,7 +315,7 @@ function EnvironmentSelector({ host, onChanged }: { host: Host; onChanged: () =>
       Environment
       <select
         aria-label="Environment"
-        className="nimbus-control rounded-lg border border-sky-300 bg-surface-1 p-1.5 text-xs text-ink-100"
+        className="nimbus-control rounded-lg border border-border-strong bg-surface-1 p-1.5 text-xs text-ink-100"
         value={value}
         disabled={busy || host.is_revoked}
         onChange={(e) => void change(e.target.value as "PRIVATE" | "PUBLIC-CLOUD")}
@@ -339,10 +339,10 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 
 function HistoryTable({ points }: { points: { recorded_at: string; cpu_percent: number; memory_used_percent: number; disk_used_percent: number }[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-sky-300 bg-surface-3/80">
+    <div className="overflow-x-auto rounded-xl border border-border-strong bg-surface-3/80">
       <table className="min-w-full text-sm">
         <thead>
-          <tr className="border-b border-sky-300 bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
+          <tr className="border-b border-border-strong bg-surface-3/80 text-left text-xs uppercase tracking-wider text-ink-400">
             <th className="px-4 py-2 font-medium">Time (UTC + WIB)</th>
             <th className="px-4 py-2 font-medium">CPU</th>
             <th className="px-4 py-2 font-medium">RAM</th>
@@ -351,7 +351,7 @@ function HistoryTable({ points }: { points: { recorded_at: string; cpu_percent: 
         </thead>
         <tbody>
           {points.map((p) => (
-            <tr key={p.recorded_at} className="border-b border-sky-300 last:border-0 font-mono text-xs">
+            <tr key={p.recorded_at} className="border-b border-border-strong last:border-0 font-mono text-xs">
               <td className="px-4 py-2 text-ink-300">{formatTimestamp(p.recorded_at)}</td>
               <td className="px-4 py-2 text-ink-100">{p.cpu_percent.toFixed(1)}%</td>
               <td className="px-4 py-2 text-ink-100">{p.memory_used_percent.toFixed(1)}%</td>
