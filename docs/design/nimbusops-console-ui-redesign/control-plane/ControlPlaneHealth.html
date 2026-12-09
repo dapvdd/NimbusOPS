@@ -1,0 +1,415 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control Plane Settings / Health — NimbusOps</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-ground': '#F0F9FF',
+        'sky-wash': '#E0F2FE',
+        'surface': '#F5FAFE',
+        'on-surface': '#020617',
+        'surface-container-low': '#EAF3FB',
+        'surface-container': '#E4EFF8',
+        'on-surface-strong': '#0F172A',
+        'on-surface-secondary': '#1E293B',
+        'on-surface-muted': '#334155',
+        'outline-variant': '#BAE6FD',
+        'outline': '#7DD3FC',
+        'primary': '#0369A1',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E0F2FE',
+        'on-primary-container': '#0C4A6E',
+        'status-online': '#059669',
+        'status-online-bg': '#ECFDF5',
+        'status-online-text': '#065F46',
+        'status-stale': '#D97706',
+        'status-stale-bg': '#FFFBEB',
+        'status-stale-text': '#92400E',
+        'status-offline': '#DC2626',
+        'status-offline-bg': '#FEF2F2',
+        'status-offline-text': '#991B1B',
+        'status-info': '#0284C7',
+        'status-info-bg': '#E0F2FE',
+        'status-info-text': '#075985',
+        'status-revoked': '#7C3AED',
+        'status-revoked-bg': '#F5F3FF',
+        'status-revoked-text': '#5B21B6',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .sky-canvas-glow { background-image: radial-gradient(ellipse 80% 35% at 50% 0%, rgba(125, 211, 252, 0.25), transparent); }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-sky-ground to-sky-wash sky-canvas-glow text-on-surface font-body antialiased min-h-[1024px]">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row">
+    <!-- Persistent Sidebar -->
+    <aside id="app-sidebar" class="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-outline-variant lg:min-h-[1024px] flex flex-col justify-between">
+      <div>
+        <div class="px-lg py-lg border-b border-outline-variant flex items-center justify-between">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info rounded">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="shrink-0">
+              <rect x="2" y="2" width="20" height="20" rx="5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"></rect>
+              <path d="M7 14.5C7 12.8431 8.34315 11.5 10 11.5C10.35 11.5 10.686 11.56 10.998 11.671C11.495 10.398 12.735 9.5 14.182 9.5C16.069 9.5 17.6 11.031 17.6 12.918C17.6 13.063 17.591 13.206 17.573 13.346C18.382 13.68 18.95 14.474 18.95 15.4C18.95 16.615 17.965 17.6 16.75 17.6H9.7C8.209 17.6 7 16.212 7 14.5Z" fill="#0369A1"></path>
+            </svg>
+            <div>
+              <span class="font-headline text-headline-sm text-on-surface block leading-tight">NimbusOps</span>
+              <span class="font-label text-label-sm text-on-surface-muted block">Control Plane</span>
+            </div>
+          </a>
+          <button type="button" id="mobile-nav-toggle" aria-label="Toggle navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container-low border border-outline-variant text-on-surface-strong">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu</span>
+          </button>
+        </div>
+
+        <nav id="primary-nav" aria-label="Primary" class="hidden lg:block p-md space-y-xs">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">dns</span>
+            <span>Fleet Overview</span>
+          </a>
+          <a href="../host-detail/HostDetail.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">memory</span>
+            <span>Host Detail</span>
+          </a>
+          <a href="../applications-deployments/ApplicationsDeployments.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">deployed_code</span>
+            <span>Applications</span>
+          </a>
+          <a href="../activity/Activity.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">history</span>
+            <span>Activity</span>
+          </a>
+          <a href="ControlPlaneHealth.html" aria-current="page" class="flex items-center gap-sm px-md py-sm rounded bg-primary-container text-on-primary-container border border-outline-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px] text-status-info" aria-hidden="true">monitor_heart</span>
+            <span>Control Plane</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="hidden lg:block p-md border-t border-outline-variant space-y-md bg-surface-container-low/50">
+        <div>
+          <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider block mb-xs">Operator Role</span>
+          <div class="grid grid-cols-2 gap-xs p-xs rounded bg-surface-container border border-outline-variant" role="group" aria-label="Switch operator role">
+            <button type="button" data-role-btn="ADMIN" class="px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer">ADMIN</button>
+            <button type="button" data-role-btn="VIEWER" class="px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer">VIEWER</button>
+          </div>
+          <p id="role-hint" class="font-body text-body-sm text-on-surface-muted mt-xs">Full operational control enabled.</p>
+        </div>
+        <div class="pt-sm border-t border-outline-variant flex items-center justify-between text-on-surface-muted">
+          <span class="inline-flex items-center gap-xs font-label text-label-md text-status-online-text">
+            <span class="w-2 h-2 rounded-full bg-status-online" aria-hidden="true"></span>
+            API Ready · 14ms
+          </span>
+          <a href="../login/Login.html" class="font-label text-label-md text-primary hover:underline">Sign Out</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-surface border-b border-outline-variant px-lg lg:px-xl py-md flex flex-wrap items-center justify-between gap-md">
+        <div class="flex items-center gap-md">
+          <h1 class="font-headline text-headline-lg text-on-surface">Control Plane Settings / Health</h1>
+          <span id="header-role-badge" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-info-bg text-status-info-text border border-status-info/30 font-label text-label-md">Role: ADMIN</span>
+        </div>
+        <div class="flex items-center gap-sm">
+          <span id="realtime-clock" class="hidden sm:inline font-mono text-mono-sm text-on-surface-muted tabular-nums">--:--:-- UTC (--:--:-- WIB)</span>
+          <button type="button" id="probe-cp-btn" class="inline-flex items-center gap-sm px-md py-sm rounded bg-surface text-on-surface-strong border border-outline-variant hover:bg-surface-container-low font-label text-label-lg cursor-pointer">
+            <span class="material-symbols-outlined text-[16px] text-status-info" aria-hidden="true">refresh</span>
+            <span>Run Readiness Probe</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 px-lg lg:px-xl py-xl max-w-[1200px] w-full space-y-xl">
+        <!-- Metadata Availability Preview -->
+        <section aria-label="Metadata availability preview" class="flex flex-wrap items-center justify-between gap-md bg-surface-container-low border border-outline-variant rounded-md px-lg py-sm">
+          <span class="font-label text-label-md text-on-surface-strong">Readiness State Preview:</span>
+          <div class="flex flex-wrap items-center gap-xs" role="group">
+            <button type="button" data-cp-state="ready" class="px-md py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer">Healthy &amp; Verified</button>
+            <button type="button" data-cp-state="unavail" class="px-md py-xs rounded-sm font-label text-label-md bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer">Unavailable Build Metadata</button>
+          </div>
+        </section>
+
+        <!-- Compact Readiness Panel -->
+        <section aria-labelledby="readiness-heading" class="bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+          <div class="flex flex-wrap items-center justify-between gap-md border-b border-outline-variant pb-md">
+            <div class="flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px] text-status-online" aria-hidden="true">check_circle</span>
+              <h2 id="readiness-heading" class="font-headline text-headline-md text-on-surface">Control Plane Readiness</h2>
+            </div>
+            <span id="cp-status-pill" class="px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text border border-status-online/30 font-label text-label-md">READY</span>
+          </div>
+
+          <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-lg">
+            <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+              <dt class="font-label text-label-md text-on-surface-muted">Database State</dt>
+              <dd class="font-mono text-mono-md text-on-surface mt-xs">SQLite WAL · Connected (2.1ms)</dd>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+              <dt class="font-label text-label-md text-on-surface-muted">Control Plane Version</dt>
+              <dd id="cp-version" class="font-mono text-mono-md text-on-surface mt-xs">v0.9.4</dd>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+              <dt class="font-label text-label-md text-on-surface-muted">Build Identifier</dt>
+              <dd id="cp-build" class="font-mono text-mono-md text-on-surface mt-xs">commit 8a4c19e · 2026-12-08</dd>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+              <dt class="font-label text-label-md text-on-surface-muted">Probe Latency</dt>
+              <dd class="font-mono text-mono-md text-on-surface tabular-nums mt-xs">14 ms</dd>
+            </div>
+            <div class="sm:col-span-2 bg-surface-container-low border border-outline-variant rounded p-md">
+              <dt class="font-label text-label-md text-on-surface-muted">Last Readiness Check</dt>
+              <dd class="font-mono text-mono-md text-on-surface tabular-nums mt-xs">2026-12-09 04:06:38 UTC (11:06:38 WIB)</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Thresholds & Operator Policy -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg">
+          <section class="lg:col-span-7 bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+            <div class="flex items-center justify-between border-b border-outline-variant pb-sm">
+              <h2 class="font-headline text-headline-md text-on-surface">Freshness &amp; Probe Thresholds</h2>
+              <button type="button" id="save-settings-btn" class="px-md py-xs rounded bg-primary text-on-primary font-label text-label-md cursor-pointer">Save Thresholds</button>
+            </div>
+            <p id="settings-block-note" class="hidden font-body text-body-sm text-status-stale-text bg-status-stale-bg border border-status-stale/30 rounded px-md py-xs"></p>
+            <div class="space-y-md text-body-sm">
+              <div class="flex items-center justify-between gap-md">
+                <div>
+                  <label for="stale-sec" class="font-label text-label-lg text-on-surface-strong block">Stale Heartbeat Threshold (seconds)</label>
+                  <span class="text-on-surface-muted">Hosts exceeding this age are marked STALE and excluded from deploys.</span>
+                </div>
+                <input id="stale-sec" type="number" value="300" class="w-24 rounded bg-surface border border-outline-variant font-mono text-mono-sm text-right px-sm py-xs tabular-nums">
+              </div>
+              <div class="flex items-center justify-between gap-md pt-sm border-t border-outline-variant">
+                <div>
+                  <label for="offline-sec" class="font-label text-label-lg text-on-surface-strong block">Offline Threshold (seconds)</label>
+                  <span class="text-on-surface-muted">Hosts exceeding this age are marked OFFLINE.</span>
+                </div>
+                <input id="offline-sec" type="number" value="900" class="w-24 rounded bg-surface border border-outline-variant font-mono text-mono-sm text-right px-sm py-xs tabular-nums">
+              </div>
+            </div>
+          </section>
+
+          <section class="lg:col-span-5 bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+            <h2 class="font-headline text-headline-md text-on-surface border-b border-outline-variant pb-sm">Role Access Matrix</h2>
+            <ul class="space-y-sm text-body-sm text-on-surface-secondary">
+              <li><strong class="text-on-surface font-medium">ADMIN:</strong> Enroll/revoke host tokens, authorize Docker gates, deploy approved templates, Start/Stop containers, edit thresholds.</li>
+              <li><strong class="text-on-surface font-medium">VIEWER:</strong> Read-only access to fleet inventory, host telemetry, application probe status, and activity logs. All write controls are disabled with inline explanations.</li>
+            </ul>
+          </section>
+        </div>
+
+        <!-- Endpoint & Database Diagnostics Detail -->
+        <section aria-labelledby="cp-diag-heading" class="bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+          <div class="flex flex-wrap items-center justify-between gap-md border-b border-outline-variant pb-sm">
+            <h2 id="cp-diag-heading" class="font-headline text-headline-md text-on-surface">Endpoint &amp; Store Diagnostics</h2>
+            <span id="cp-diag-checked" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">Last checked: --</span>
+          </div>
+          <div class="overflow-x-auto border border-outline-variant rounded">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-container-low border-b border-outline-variant">
+                <tr>
+                  <th scope="col" class="px-lg py-sm font-label text-label-md text-on-surface-muted">Subsystem / Endpoint</th>
+                  <th scope="col" class="px-lg py-sm font-label text-label-md text-on-surface-muted">State</th>
+                  <th scope="col" class="px-lg py-sm font-label text-label-md text-on-surface-muted">Latency / Size</th>
+                  <th scope="col" class="px-lg py-sm font-label text-label-md text-on-surface-muted">Detail</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant font-mono text-mono-sm">
+                <tr>
+                  <td class="px-lg py-sm text-on-surface">GET /healthz</td>
+                  <td class="px-lg py-sm text-status-online-text">200 OK</td>
+                  <td class="px-lg py-sm tabular-nums">4 ms</td>
+                  <td class="px-lg py-sm font-body text-body-sm text-on-surface-secondary">Process alive; HTTP listener bound on :8080</td>
+                </tr>
+                <tr>
+                  <td class="px-lg py-sm text-on-surface">GET /readyz</td>
+                  <td class="px-lg py-sm text-status-online-text">200 OK</td>
+                  <td class="px-lg py-sm tabular-nums">14 ms</td>
+                  <td class="px-lg py-sm font-body text-body-sm text-on-surface-secondary">SQLite read/write lock verified</td>
+                </tr>
+                <tr>
+                  <td class="px-lg py-sm text-on-surface">POST /api/v1/heartbeat</td>
+                  <td class="px-lg py-sm text-status-online-text">ACCEPTING</td>
+                  <td class="px-lg py-sm tabular-nums">9 ms p95</td>
+                  <td class="px-lg py-sm font-body text-body-sm text-on-surface-secondary">mTLS + Bearer host token validation active</td>
+                </tr>
+                <tr>
+                  <td class="px-lg py-sm text-on-surface">/var/lib/nimbusops/state.db</td>
+                  <td class="px-lg py-sm text-status-online-text">WAL ACTIVE</td>
+                  <td class="px-lg py-sm tabular-nums">42.6 MiB</td>
+                  <td class="px-lg py-sm font-body text-body-sm text-on-surface-secondary">Last WAL checkpoint 18s ago · 0 busy errors</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-lg right-lg bg-on-surface text-surface px-lg py-md rounded-md border border-outline font-label text-label-lg z-50"></div>
+
+  <script>
+    let currentRole = 'ADMIN';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlRole = params.get('role');
+      const saved = sessionStorage.getItem('nimbus_role');
+      if (urlRole === 'VIEWER' || urlRole === 'ADMIN') {
+        currentRole = urlRole;
+        sessionStorage.setItem('nimbus_role', urlRole);
+      } else if (saved === 'VIEWER' || saved === 'ADMIN') {
+        currentRole = saved;
+      }
+    } catch (e) {}
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function setCpState(state) {
+      document.querySelectorAll('[data-cp-state]').forEach(b => {
+        b.className = b.dataset.cpState === state
+          ? 'px-md py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer'
+          : 'px-md py-xs rounded-sm font-label text-label-md bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer';
+      });
+      const buildEl = document.getElementById('cp-build');
+      const verEl = document.getElementById('cp-version');
+      if (state === 'unavail') {
+        verEl.textContent = 'UNAVAILABLE — Version tag omitted at build time';
+        buildEl.textContent = 'UNAVAILABLE — Commit SHA not embedded in binary';
+        verEl.className = 'font-body text-body-sm text-status-stale-text mt-xs';
+        buildEl.className = 'font-body text-body-sm text-status-stale-text mt-xs';
+      } else {
+        verEl.textContent = 'v0.9.4';
+        buildEl.textContent = 'commit 8a4c19e · 2026-12-08';
+        verEl.className = 'font-mono text-mono-md text-on-surface mt-xs';
+        buildEl.className = 'font-mono text-mono-md text-on-surface mt-xs';
+      }
+    }
+
+    function applyRole(role) {
+      currentRole = role;
+      try { sessionStorage.setItem('nimbus_role', role); } catch (e) {}
+      document.querySelectorAll('[data-role-btn]').forEach(btn => {
+        btn.className = btn.dataset.roleBtn === role
+          ? 'px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer'
+          : 'px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer';
+      });
+      document.getElementById('role-hint').textContent = role === 'ADMIN' ? 'Full operational control enabled.' : 'Read-only mode: write actions blocked.';
+      document.getElementById('header-role-badge').textContent = role === 'ADMIN' ? 'Role: ADMIN' : 'Role: VIEWER (Read-only)';
+
+      const saveBtn = document.getElementById('save-settings-btn');
+      const note = document.getElementById('settings-block-note');
+      const inputs = [document.getElementById('stale-sec'), document.getElementById('offline-sec')];
+      if (role === 'VIEWER') {
+        saveBtn.disabled = true;
+        saveBtn.className = 'px-md py-xs rounded bg-surface-container text-on-surface-muted border border-outline-variant opacity-70 cursor-not-allowed font-label text-label-md';
+        note.textContent = 'Disabled: VIEWER role cannot modify control plane thresholds. Switch to ADMIN to edit.';
+        note.classList.remove('hidden');
+        inputs.forEach(i => i.disabled = true);
+      } else {
+        saveBtn.disabled = false;
+        saveBtn.className = 'px-md py-xs rounded bg-primary text-on-primary font-label text-label-md cursor-pointer';
+        note.classList.add('hidden');
+        inputs.forEach(i => i.disabled = false);
+      }
+    }
+
+    function formatUtcWib(date) {
+      const pad = n => String(n).padStart(2, '0');
+      const utc = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} UTC`;
+      const wibDate = new Date(date.getTime() + 7 * 3600 * 1000);
+      const wib = `${pad(wibDate.getUTCHours())}:${pad(wibDate.getUTCMinutes())}:${pad(wibDate.getUTCSeconds())} WIB`;
+      return `${utc} (${wib})`;
+    }
+
+    function tickClock() {
+      const nowStr = formatUtcWib(new Date());
+      const el = document.getElementById('realtime-clock');
+      if (el) el.textContent = nowStr;
+      const diag = document.getElementById('cp-diag-checked');
+      if (diag) diag.textContent = `Last checked: ${nowStr}`;
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    document.querySelectorAll('[data-role-btn]').forEach(btn => btn.addEventListener('click', () => { applyRole(btn.dataset.roleBtn); showToast(`Switched to ${btn.dataset.roleBtn} role`); }));
+    document.querySelectorAll('[data-cp-state]').forEach(btn => btn.addEventListener('click', () => setCpState(btn.dataset.cpState)));
+    document.getElementById('save-settings-btn').addEventListener('click', () => showToast('Control plane thresholds saved'));
+    document.getElementById('probe-cp-btn').addEventListener('click', () => showToast(`Readiness probe OK · 14ms · ${formatUtcWib(new Date())}`));
+    document.getElementById('mobile-nav-toggle').addEventListener('click', () => document.getElementById('primary-nav').classList.toggle('hidden'));
+
+    applyRole(currentRole);
+  </script>
+
+
+</body></html>

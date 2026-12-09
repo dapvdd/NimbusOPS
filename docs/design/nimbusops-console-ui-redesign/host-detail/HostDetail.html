@@ -1,0 +1,687 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Host Detail — NimbusOps</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-ground': '#F0F9FF',
+        'sky-wash': '#E0F2FE',
+        'surface': '#F5FAFE',
+        'on-surface': '#020617',
+        'surface-container-low': '#EAF3FB',
+        'surface-container': '#E4EFF8',
+        'on-surface-strong': '#0F172A',
+        'on-surface-secondary': '#1E293B',
+        'on-surface-muted': '#334155',
+        'outline-variant': '#BAE6FD',
+        'outline': '#7DD3FC',
+        'primary': '#0369A1',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E0F2FE',
+        'on-primary-container': '#0C4A6E',
+        'status-online': '#059669',
+        'status-online-bg': '#ECFDF5',
+        'status-online-text': '#065F46',
+        'status-stale': '#D97706',
+        'status-stale-bg': '#FFFBEB',
+        'status-stale-text': '#92400E',
+        'status-offline': '#DC2626',
+        'status-offline-bg': '#FEF2F2',
+        'status-offline-text': '#991B1B',
+        'status-info': '#0284C7',
+        'status-info-bg': '#E0F2FE',
+        'status-info-text': '#075985',
+        'status-revoked': '#7C3AED',
+        'status-revoked-bg': '#F5F3FF',
+        'status-revoked-text': '#5B21B6',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .sky-canvas-glow { background-image: radial-gradient(ellipse 80% 35% at 50% 0%, rgba(125, 211, 252, 0.25), transparent); }
+    dialog::backdrop { background: rgba(2, 6, 23, 0.38); }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-sky-ground to-sky-wash sky-canvas-glow text-on-surface font-body antialiased min-h-[1024px]">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row">
+    <!-- Persistent Sidebar -->
+    <aside id="app-sidebar" class="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-outline-variant lg:min-h-[1024px] flex flex-col justify-between">
+      <div>
+        <div class="px-lg py-lg border-b border-outline-variant flex items-center justify-between">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info rounded">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="shrink-0">
+              <rect x="2" y="2" width="20" height="20" rx="5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"></rect>
+              <path d="M7 14.5C7 12.8431 8.34315 11.5 10 11.5C10.35 11.5 10.686 11.56 10.998 11.671C11.495 10.398 12.735 9.5 14.182 9.5C16.069 9.5 17.6 11.031 17.6 12.918C17.6 13.063 17.591 13.206 17.573 13.346C18.382 13.68 18.95 14.474 18.95 15.4C18.95 16.615 17.965 17.6 16.75 17.6H9.7C8.209 17.6 7 16.212 7 14.5Z" fill="#0369A1"></path>
+            </svg>
+            <div>
+              <span class="font-headline text-headline-sm text-on-surface block leading-tight">NimbusOps</span>
+              <span class="font-label text-label-sm text-on-surface-muted block">Control Plane</span>
+            </div>
+          </a>
+          <button type="button" id="mobile-nav-toggle" aria-label="Toggle navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container-low border border-outline-variant text-on-surface-strong">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu</span>
+          </button>
+        </div>
+
+        <nav id="primary-nav" aria-label="Primary" class="hidden lg:block p-md space-y-xs">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">dns</span>
+            <span>Fleet Overview</span>
+          </a>
+          <a href="HostDetail.html" aria-current="page" class="flex items-center gap-sm px-md py-sm rounded bg-primary-container text-on-primary-container border border-outline-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px] text-status-info" aria-hidden="true">memory</span>
+            <span>Host Detail</span>
+          </a>
+          <a href="../applications-deployments/ApplicationsDeployments.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">deployed_code</span>
+            <span>Applications</span>
+          </a>
+          <a href="../activity/Activity.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">history</span>
+            <span>Activity</span>
+          </a>
+          <a href="../control-plane/ControlPlaneHealth.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">monitor_heart</span>
+            <span>Control Plane</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="hidden lg:block p-md border-t border-outline-variant space-y-md bg-surface-container-low/50">
+        <div>
+          <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider block mb-xs">Operator Role</span>
+          <div class="grid grid-cols-2 gap-xs p-xs rounded bg-surface-container border border-outline-variant" role="group" aria-label="Switch operator role">
+            <button type="button" data-role-btn="ADMIN" class="px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer">ADMIN</button>
+            <button type="button" data-role-btn="VIEWER" class="px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer">VIEWER</button>
+          </div>
+          <p id="role-hint" class="font-body text-body-sm text-on-surface-muted mt-xs">Full operational control enabled.</p>
+        </div>
+        <div class="pt-sm border-t border-outline-variant flex items-center justify-between text-on-surface-muted">
+          <span class="inline-flex items-center gap-xs font-label text-label-md text-status-online-text">
+            <span class="w-2 h-2 rounded-full bg-status-online" aria-hidden="true"></span>
+            API Ready · 14ms
+          </span>
+          <a href="../login/Login.html" class="font-label text-label-md text-primary hover:underline">Sign Out</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-surface border-b border-outline-variant px-lg lg:px-xl py-md flex flex-wrap items-center justify-between gap-md">
+        <div class="flex items-center gap-md">
+          <a href="../fleet-overview/FleetOverview.html" class="inline-flex items-center gap-xs text-primary hover:underline font-label text-label-lg">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+            Fleet
+          </a>
+          <span class="text-outline-variant" aria-hidden="true">/</span>
+          <h1 class="font-headline text-headline-lg text-on-surface">Host Detail</h1>
+          <span id="header-role-badge" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-info-bg text-status-info-text border border-status-info/30 font-label text-label-md">Role: ADMIN</span>
+        </div>
+        <div class="flex items-center gap-sm">
+          <span id="realtime-clock" class="hidden sm:inline font-mono text-mono-sm text-on-surface-muted tabular-nums">--:--:-- UTC (--:--:-- WIB)</span>
+          <button type="button" id="refresh-host-btn" class="inline-flex items-center gap-sm px-md py-sm rounded bg-surface text-on-surface-strong border border-outline-variant hover:bg-surface-container-low font-label text-label-lg cursor-pointer">
+            <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">refresh</span>
+            <span>Refresh Host</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 px-lg lg:px-xl py-xl max-w-[1200px] w-full space-y-xl">
+        <!-- Representative Host State Switcher -->
+        <section aria-label="Select host state" class="flex flex-wrap items-center justify-between gap-md bg-surface-container-low border border-outline-variant rounded-md px-lg py-sm">
+          <span class="font-label text-label-md text-on-surface-strong">Inspect Host State:</span>
+          <div class="flex flex-wrap items-center gap-xs" role="group" aria-label="Host variants">
+            <button type="button" data-host-select="prod-jkt-01" class="px-md py-xs rounded-sm font-mono text-mono-sm bg-primary text-on-primary cursor-pointer">prod-jkt-01 (Online)</button>
+            <button type="button" data-host-select="edge-sgp-02" class="px-md py-xs rounded-sm font-mono text-mono-sm bg-surface text-on-surface-secondary border border-outline-variant hover:bg-surface-container cursor-pointer">edge-sgp-02 (Stale)</button>
+            <button type="button" data-host-select="db-jkt-03" class="px-md py-xs rounded-sm font-mono text-mono-sm bg-surface text-on-surface-secondary border border-outline-variant hover:bg-surface-container cursor-pointer">db-jkt-03 (Offline)</button>
+            <button type="button" data-host-select="worker-fra-04" class="px-md py-xs rounded-sm font-mono text-mono-sm bg-surface text-on-surface-secondary border border-outline-variant hover:bg-surface-container cursor-pointer">worker-fra-04 (Revoked)</button>
+            <button type="button" data-host-select="staging-tok-05" class="px-md py-xs rounded-sm font-mono text-mono-sm bg-surface text-on-surface-secondary border border-outline-variant hover:bg-surface-container cursor-pointer">staging-tok-05 (Not Reporting)</button>
+          </div>
+        </section>
+
+        <!-- Host Identity Card -->
+        <section aria-labelledby="host-identity-title" class="bg-surface border border-outline-variant rounded-md p-lg flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+          <div class="space-y-sm">
+            <div class="flex flex-wrap items-center gap-md">
+              <h2 id="host-identity-title" class="font-mono text-headline-lg text-on-surface font-semibold">prod-jkt-01</h2>
+              <span id="host-status-badge"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-lg text-body-sm text-on-surface-secondary">
+              <div class="flex items-center gap-xs">
+                <span class="text-on-surface-muted">Host ID:</span>
+                <code id="host-id-code" class="font-mono text-mono-sm bg-surface-container-low px-sm py-xs rounded-sm border border-outline-variant text-on-surface">hst_01J9K4M8P2W7N3Q5R6T8V0X1Y2</code>
+                <button type="button" id="copy-host-id" aria-label="Copy host ID" class="inline-flex items-center justify-center w-7 h-7 rounded bg-surface-container-low border border-outline-variant hover:border-outline text-on-surface-strong cursor-pointer">
+                  <span class="material-symbols-outlined text-[15px]" aria-hidden="true">content_copy</span>
+                </button>
+              </div>
+              <div><span class="text-on-surface-muted">Environment:</span> <span id="host-env" class="font-medium text-on-surface">production</span></div>
+              <div><span class="text-on-surface-muted">Agent Mode:</span> <span id="host-mode" class="font-mono text-mono-sm text-on-surface">systemd · v2.4.1</span></div>
+            </div>
+          </div>
+          <div class="shrink-0">
+            <a href="../applications-deployments/ApplicationsDeployments.html" id="host-deploy-link" class="inline-flex items-center gap-sm px-lg py-sm rounded bg-primary text-on-primary border border-primary hover:bg-on-primary-container font-label text-label-lg">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">rocket_launch</span>
+              <span>Deploy to Host</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- Host Tabs -->
+        <div class="border-b border-outline-variant flex items-center gap-xs overflow-x-auto" role="tablist" aria-label="Host detail sections">
+          <button type="button" role="tab" aria-selected="true" data-tab="overview" class="px-lg py-md border-b-2 border-primary text-primary font-label text-label-lg cursor-pointer">Overview</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="monitoring" class="px-lg py-md border-b-2 border-transparent text-on-surface-muted hover:text-on-surface font-label text-label-lg cursor-pointer">Monitoring</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="deployments" class="px-lg py-md border-b-2 border-transparent text-on-surface-muted hover:text-on-surface font-label text-label-lg cursor-pointer">Deployments</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="activity" class="px-lg py-md border-b-2 border-transparent text-on-surface-muted hover:text-on-surface font-label text-label-lg cursor-pointer">Activity</button>
+        </div>
+
+        <!-- TAB 1: Overview -->
+        <div id="tab-overview" role="tabpanel" class="space-y-xl">
+          <!-- Connectivity & Trust + Resource Telemetry -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-stretch">
+            <!-- Connectivity & Trust Panel -->
+            <section class="lg:col-span-6 bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+              <div class="flex items-center justify-between border-b border-outline-variant pb-sm">
+                <h3 class="font-headline text-headline-sm text-on-surface">Connectivity &amp; Data Trust</h3>
+                <span id="trust-verdict-pill" class="font-label text-label-md px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text">Trusted · Live</span>
+              </div>
+              <dl class="space-y-md text-body-sm">
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-xs">
+                  <dt class="text-on-surface-muted">Last Heartbeat</dt>
+                  <dd id="host-heartbeat" class="font-mono text-mono-sm text-on-surface tabular-nums text-right">14 seconds ago · 2026-12-09 04:06:26 UTC (11:06:26 WIB)</dd>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-xs">
+                  <dt class="text-on-surface-muted">Last Telemetry</dt>
+                  <dd id="host-telemetry" class="font-mono text-mono-sm text-on-surface tabular-nums text-right">14 seconds ago · 2026-12-09 04:06:26 UTC (11:06:26 WIB)</dd>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:justify-between gap-xs">
+                  <dt class="text-on-surface-muted">Agent Endpoint &amp; TLS</dt>
+                  <dd class="font-mono text-mono-sm text-on-surface text-right">mTLS · sha256:4f8a…c91d (+12ms skew)</dd>
+                </div>
+                <div class="pt-sm border-t border-outline-variant">
+                  <dt class="text-on-surface-muted mb-xs">Trust Assessment</dt>
+                  <dd id="host-trust-note" class="font-body text-body-sm text-on-surface-secondary">Agent heartbeat and telemetry arrived within the 60s live window. Metrics below reflect current host state.</dd>
+                </div>
+              </dl>
+            </section>
+
+            <!-- CPU, Memory, Disk Panel -->
+            <section class="lg:col-span-6 bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+              <div class="flex items-center justify-between border-b border-outline-variant pb-sm">
+                <h3 class="font-headline text-headline-sm text-on-surface">Host Resources</h3>
+                <span id="metrics-freshness-label" class="font-label text-label-md text-status-online-text">Live · 14s ago</span>
+              </div>
+              <div class="grid grid-cols-3 gap-md">
+                <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+                  <span class="font-label text-label-md text-on-surface-muted block">CPU Load</span>
+                  <span id="metric-cpu" class="font-headline text-headline-lg text-on-surface tabular-nums mt-xs block">28%</span>
+                  <span id="metric-cpu-sub" class="font-label text-label-sm text-on-surface-muted mt-xs block">4 vCPU · 1.12 avg</span>
+                </div>
+                <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+                  <span class="font-label text-label-md text-on-surface-muted block">Memory</span>
+                  <span id="metric-ram" class="font-headline text-headline-lg text-on-surface tabular-nums mt-xs block">54%</span>
+                  <span id="metric-ram-sub" class="font-label text-label-sm text-on-surface-muted mt-xs block">8.6 / 16 GiB</span>
+                </div>
+                <div class="bg-surface-container-low border border-outline-variant rounded p-md">
+                  <span class="font-label text-label-md text-on-surface-muted block">Root Disk</span>
+                  <span id="metric-disk" class="font-headline text-headline-lg text-on-surface tabular-nums mt-xs block">41%</span>
+                  <span id="metric-disk-sub" class="font-label text-label-sm text-on-surface-muted mt-xs block">/dev/vda1 · 65/160G</span>
+                </div>
+              </div>
+              <p class="font-mono text-mono-sm text-on-surface-muted pt-xs border-t border-outline-variant">Kernel: Linux 6.8.0-49-generic · Ubuntu 24.04.1 LTS · Uptime source: /proc/uptime</p>
+            </section>
+          </div>
+
+          <!-- Distinct Docker Authorization Gate Panel -->
+          <section aria-labelledby="docker-gate-heading" class="bg-surface border border-outline rounded-md p-lg space-y-md">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-md border-b border-outline-variant pb-md">
+              <div class="flex items-center gap-sm">
+                <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">shield_lock</span>
+                <div>
+                  <h3 id="docker-gate-heading" class="font-headline text-headline-sm text-on-surface">Docker Authorization Gate</h3>
+                  <p class="font-body text-body-sm text-on-surface-muted">Socket: <code class="font-mono text-mono-sm">/var/run/docker.sock</code> · Policy: <code class="font-mono text-mono-sm">pol_dkr_prod_01</code></p>
+                </div>
+              </div>
+              <span id="docker-gate-badge" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text border border-status-online/30 font-label text-label-md">AUTHORIZED</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-lg text-body-sm">
+              <div>
+                <span class="font-label text-label-md text-on-surface-muted block mb-xs">What is Allowed / Disabled</span>
+                <p id="gate-what" class="text-on-surface-secondary">Template deployments, Start, and Stop operations are permitted on this host.</p>
+              </div>
+              <div>
+                <span class="font-label text-label-md text-on-surface-muted block mb-xs">Reason</span>
+                <p id="gate-why" class="text-on-surface-secondary">Host agent verified Docker socket access (/var/run/docker.sock) and operator authorized control.</p>
+              </div>
+              <div>
+                <span class="font-label text-label-md text-on-surface-muted block mb-xs">Required Step to Change</span>
+                <p id="gate-step" class="text-on-surface-secondary">Use the gate control below; requires ADMIN confirmation.</p>
+              </div>
+            </div>
+
+            <div class="pt-sm flex flex-wrap items-center justify-between gap-md">
+              <p id="gate-action-block-reason" class="font-body text-body-sm text-on-surface-muted"></p>
+              <button type="button" id="gate-action-btn" class="px-lg py-sm rounded bg-surface text-on-surface-strong border border-outline-variant hover:bg-surface-container-low font-label text-label-lg cursor-pointer">Revoke Docker Authorization</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: Monitoring -->
+        <div id="tab-monitoring" role="tabpanel" class="hidden bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+          <h3 class="font-headline text-headline-md text-on-surface">Telemetry Snapshots</h3>
+          <p class="font-body text-body-sm text-on-surface-muted">Raw agent telemetry samples reported to the control plane. Stale or offline hosts do not emit new rows.</p>
+          <div class="overflow-x-auto border border-outline-variant rounded">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-container-low border-b border-outline-variant">
+                <tr>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Sample Time (UTC / WIB)</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">CPU</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Memory</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Disk</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Load Avg</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant tabular-nums font-mono text-mono-sm">
+                <tr><td class="px-lg py-sm">2026-12-09 04:06:26 UTC (11:06:26 WIB)</td><td class="px-lg py-sm">28%</td><td class="px-lg py-sm">54%</td><td class="px-lg py-sm">41%</td><td class="px-lg py-sm">1.12, 1.04, 0.98</td></tr>
+                <tr><td class="px-lg py-sm">2026-12-09 04:05:56 UTC (11:05:56 WIB)</td><td class="px-lg py-sm">26%</td><td class="px-lg py-sm">54%</td><td class="px-lg py-sm">41%</td><td class="px-lg py-sm">1.08, 1.03, 0.97</td></tr>
+                <tr><td class="px-lg py-sm">2026-12-09 04:05:26 UTC (11:05:26 WIB)</td><td class="px-lg py-sm">31%</td><td class="px-lg py-sm">53%</td><td class="px-lg py-sm">41%</td><td class="px-lg py-sm">1.15, 1.05, 0.99</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 3: Deployments -->
+        <div id="tab-deployments" role="tabpanel" class="hidden bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+          <div class="flex items-center justify-between">
+            <h3 class="font-headline text-headline-md text-on-surface">Managed Applications on Host</h3>
+            <a href="../applications-deployments/ApplicationsDeployments.html" class="font-label text-label-lg text-status-info hover:underline">Open Deployment Console</a>
+          </div>
+          <div class="overflow-x-auto border border-outline-variant rounded">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-container-low border-b border-outline-variant">
+                <tr>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Container</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">Template</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">State</th>
+                  <th class="px-lg py-sm font-label text-label-md text-on-surface-muted">HTTP Probe</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant text-body-sm">
+                <tr>
+                  <td class="px-lg py-sm font-mono text-mono-sm">nimbus-caddy-jkt-01</td>
+                  <td class="px-lg py-sm">caddy-reverse-proxy:2.8</td>
+                  <td class="px-lg py-sm text-status-online-text font-medium">RUNNING</td>
+                  <td class="px-lg py-sm font-mono text-mono-sm">200 OK · 04:06:10 UTC (11:06:10 WIB)</td>
+                </tr>
+                <tr>
+                  <td class="px-lg py-sm font-mono text-mono-sm">nimbus-node-exp-01</td>
+                  <td class="px-lg py-sm">prometheus-node-exporter:1.8</td>
+                  <td class="px-lg py-sm text-status-online-text font-medium">RUNNING</td>
+                  <td class="px-lg py-sm font-mono text-mono-sm">200 OK · 04:06:12 UTC (11:06:12 WIB)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 4: Activity -->
+        <div id="tab-activity" role="tabpanel" class="hidden bg-surface border border-outline-variant rounded-md p-lg space-y-md">
+          <h3 class="font-headline text-headline-md text-on-surface">Host Operation History</h3>
+          <div class="divide-y divide-outline-variant border border-outline-variant rounded">
+            <div class="p-md flex flex-wrap items-center justify-between gap-sm">
+              <div>
+                <span class="font-mono text-mono-sm text-on-surface">op_98F2A1C4</span>
+                <span class="font-body text-body-sm text-on-surface-secondary ml-sm">DEPLOY_TEMPLATE · caddy-reverse-proxy:2.8</span>
+              </div>
+              <div class="flex items-center gap-md">
+                <span class="px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text font-label text-label-md">SUCCEEDED</span>
+                <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">2026-12-09 03:42:10 UTC (10:42:10 WIB)</span>
+              </div>
+            </div>
+            <div class="p-md flex flex-wrap items-center justify-between gap-sm">
+              <div>
+                <span class="font-mono text-mono-sm text-on-surface">op_98F1E09B</span>
+                <span class="font-body text-body-sm text-on-surface-secondary ml-sm">ENABLE_DOCKER_GATE</span>
+              </div>
+              <div class="flex items-center gap-md">
+                <span class="px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text font-label text-label-md">SUCCEEDED</span>
+                <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">2026-12-09 03:38:04 UTC (10:38:04 WIB)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal for Docker Authorization Gate -->
+  <dialog id="gate-modal" data-component-id="modal-standard" data-component-type="modal" data-component-variant="standard" aria-labelledby="gate-modal-title" class="w-full max-w-lg rounded-md bg-surface text-on-surface border border-outline p-0">
+    <header class="flex items-start justify-between gap-md px-xl py-lg border-b border-outline-variant bg-surface-container-low">
+      <div>
+        <h2 id="gate-modal-title" class="font-headline text-headline-sm text-on-surface">Confirm Docker Authorization Change</h2>
+        <p id="gate-modal-desc" class="font-body text-body-sm text-on-surface-muted mt-xs">This updates the host&#39;s operational security gate.</p>
+      </div>
+      <button type="button" id="gate-modal-close" aria-label="Close dialog" class="inline-flex items-center justify-center w-8 h-8 rounded bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+    <div class="px-xl py-lg space-y-sm">
+      <p id="gate-modal-body" class="font-body text-body-md text-on-surface-secondary"></p>
+    </div>
+    <footer class="flex items-center justify-end gap-sm px-xl py-md border-t border-outline-variant bg-surface-container-low">
+      <button type="button" id="gate-modal-cancel" class="px-lg py-sm rounded bg-surface text-on-surface-strong border border-outline-variant font-label text-label-lg cursor-pointer">Cancel</button>
+      <button type="button" id="gate-modal-confirm" class="px-lg py-sm rounded bg-primary text-on-primary border border-primary font-label text-label-lg cursor-pointer">Confirm Change</button>
+    </footer>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-lg right-lg bg-on-surface text-surface px-lg py-md rounded-md border border-outline font-label text-label-lg z-50"></div>
+
+  <script>
+    const HOSTS = {
+      'prod-jkt-01': {
+        hostId: 'hst_01J9K4M8P2W7N3Q5R6T8V0X1Y2', env: 'production', mode: 'systemd · v2.4.1', status: 'ONLINE',
+        heartbeat: '14 seconds ago · 2026-12-09 04:06:26 UTC (11:06:26 WIB)',
+        telemetry: '14 seconds ago · 2026-12-09 04:06:26 UTC (11:06:26 WIB)',
+        trustPill: 'Trusted · Live', trustClass: 'bg-status-online-bg text-status-online-text',
+        trustNote: 'Agent heartbeat and telemetry arrived within the 60s live window. Metrics below reflect current host state.',
+        freshLabel: 'Live · 14s ago', cpu: '28%', cpuSub: '4 vCPU', ram: '54%', ramSub: '8.6 / 16 GiB', disk: '41%', diskSub: '65 / 160 GiB',
+        dockerAuthorized: true
+      },
+      'edge-sgp-02': {
+        hostId: 'hst_01J9K4Q4P8R2T5U9W1Y3Z5B7C9', env: 'production', mode: 'systemd · v2.4.0', status: 'STALE',
+        heartbeat: '6m 14s ago · 2026-12-09 04:00:26 UTC (11:00:26 WIB)',
+        telemetry: '6m 14s ago · 2026-12-09 04:00:26 UTC (11:00:26 WIB)',
+        trustPill: 'Stale · Last Known', trustClass: 'bg-status-stale-bg text-status-stale-text',
+        trustNote: 'Telemetry exceeds the 5-minute freshness threshold. Values below are last-known and must not be treated as live.',
+        freshLabel: 'Last known · 6m 14s ago', cpu: '—', cpuSub: 'Last known: 63% (6m 14s ago)', ram: '—', ramSub: 'Last known: 71% (6m 14s ago)', disk: '—', diskSub: 'Last known: 52% (6m 14s ago)',
+        dockerAuthorized: true
+      },
+      'db-jkt-03': {
+        hostId: 'hst_01J9K4R7V1W3X6Z8A2C4E6G8J0', env: 'production', mode: 'systemd · v2.4.1', status: 'OFFLINE',
+        heartbeat: '18m 42s ago · 2026-12-09 03:47:58 UTC (10:47:58 WIB)',
+        telemetry: '18m 42s ago · 2026-12-09 03:47:58 UTC (10:47:58 WIB)',
+        trustPill: 'Untrusted · Offline', trustClass: 'bg-status-offline-bg text-status-offline-text',
+        trustNote: 'Host is OFFLINE. Never assume an offline host is healthy; SSH or out-of-band console check required.',
+        freshLabel: 'Last known · 18m 42s ago', cpu: '—', cpuSub: 'Unavailable (Offline)', ram: '—', ramSub: 'Unavailable (Offline)', disk: '—', diskSub: 'Unavailable (Offline)',
+        dockerAuthorized: false
+      },
+      'worker-fra-04': {
+        hostId: 'hst_01J9K4S2Y4Z6B8D0F2H4J6L8N0', env: 'production', mode: 'systemd · v2.3.9', status: 'REVOKED',
+        heartbeat: '2h 11m ago · 2026-12-09 01:55:12 UTC (08:55:12 WIB)',
+        telemetry: '2h 11m ago · 2026-12-09 01:55:12 UTC (08:55:12 WIB)',
+        trustPill: 'Revoked Credential', trustClass: 'bg-status-revoked-bg text-status-revoked-text',
+        trustNote: 'Agent API token was revoked. Incoming heartbeats are rejected with 401 until a new bootstrap token is issued.',
+        freshLabel: 'Revoked · 2h 11m ago', cpu: '—', cpuSub: 'Credential Revoked', ram: '—', ramSub: 'Credential Revoked', disk: '—', diskSub: 'Credential Revoked',
+        dockerAuthorized: false
+      },
+      'staging-tok-05': {
+        hostId: 'hst_01J9K4T9C7D1E3G5I7K9M1O3Q5', env: 'staging', mode: 'enrolled · awaiting agent', status: 'NOT_REPORTING',
+        heartbeat: 'Never reported',
+        telemetry: 'Never reported',
+        trustPill: 'Awaiting First Report', trustClass: 'bg-surface-container text-on-surface-secondary',
+        trustNote: 'Host record created, but the NimbusOps agent has not yet sent an initial heartbeat.',
+        freshLabel: 'Unavailable', cpu: '—', cpuSub: 'Not yet reporting', ram: '—', ramSub: 'Not yet reporting', disk: '—', diskSub: 'Not yet reporting',
+        dockerAuthorized: false
+      }
+    };
+
+    let activeHostKey = 'prod-jkt-01';
+    let currentRole = 'ADMIN';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('host') && HOSTS[params.get('host')]) activeHostKey = params.get('host');
+      const urlRole = params.get('role');
+      const savedRole = sessionStorage.getItem('nimbus_role');
+      if (urlRole === 'VIEWER' || urlRole === 'ADMIN') {
+        currentRole = urlRole;
+        sessionStorage.setItem('nimbus_role', urlRole);
+      } else if (savedRole === 'VIEWER' || savedRole === 'ADMIN') {
+        currentRole = savedRole;
+      }
+    } catch (e) {}
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function renderHost() {
+      const h = HOSTS[activeHostKey];
+      document.querySelectorAll('[data-host-select]').forEach(b => {
+        const active = b.dataset.hostSelect === activeHostKey;
+        b.className = active
+          ? 'px-md py-xs rounded-sm font-mono text-mono-sm bg-primary text-on-primary cursor-pointer'
+          : 'px-md py-xs rounded-sm font-mono text-mono-sm bg-surface text-on-surface-secondary border border-outline-variant hover:bg-surface-container cursor-pointer';
+      });
+
+      document.getElementById('host-identity-title').textContent = activeHostKey;
+      document.getElementById('host-id-code').textContent = h.hostId;
+      document.getElementById('host-env').textContent = h.env;
+      document.getElementById('host-mode').textContent = h.mode;
+
+      const statusMap = {
+        ONLINE: '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text border border-status-online/30 font-label text-label-md"><span class="w-1.5 h-1.5 rounded-full bg-status-online"></span>ONLINE</span>',
+        STALE: '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-stale-bg text-status-stale-text border border-status-stale/30 font-label text-label-md"><span class="material-symbols-outlined text-[13px]">schedule</span>STALE</span>',
+        OFFLINE: '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-offline-bg text-status-offline-text border border-status-offline/30 font-label text-label-md"><span class="material-symbols-outlined text-[13px]">error</span>OFFLINE</span>',
+        REVOKED: '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-revoked-bg text-status-revoked-text border border-status-revoked/30 font-label text-label-md"><span class="material-symbols-outlined text-[13px]">gpp_bad</span>REVOKED</span>',
+        NOT_REPORTING: '<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-surface-container text-on-surface-secondary border border-outline-variant font-label text-label-md"><span class="material-symbols-outlined text-[13px]">hourglass_empty</span>NOT YET REPORTING</span>'
+      };
+      document.getElementById('host-status-badge').innerHTML = statusMap[h.status];
+
+      document.getElementById('host-heartbeat').textContent = h.heartbeat;
+      document.getElementById('host-telemetry').textContent = h.telemetry;
+      const pill = document.getElementById('trust-verdict-pill');
+      pill.textContent = h.trustPill;
+      pill.className = `font-label text-label-md px-sm py-xs rounded-sm ${h.trustClass}`;
+      document.getElementById('host-trust-note').textContent = h.trustNote;
+
+      document.getElementById('metrics-freshness-label').textContent = h.freshLabel;
+      document.getElementById('metrics-freshness-label').className = h.status === 'ONLINE' ? 'font-label text-label-md text-status-online-text' : 'font-label text-label-md text-on-surface-muted';
+      document.getElementById('metric-cpu').textContent = h.cpu;
+      document.getElementById('metric-cpu-sub').textContent = h.cpuSub;
+      document.getElementById('metric-ram').textContent = h.ram;
+      document.getElementById('metric-ram-sub').textContent = h.ramSub;
+      document.getElementById('metric-disk').textContent = h.disk;
+      document.getElementById('metric-disk-sub').textContent = h.diskSub;
+
+      const gateBadge = document.getElementById('docker-gate-badge');
+      const gateWhat = document.getElementById('gate-what');
+      const gateWhy = document.getElementById('gate-why');
+      const gateStep = document.getElementById('gate-step');
+      const gateBtn = document.getElementById('gate-action-btn');
+      const gateBlock = document.getElementById('gate-action-block-reason');
+
+      if (h.dockerAuthorized) {
+        gateBadge.textContent = 'AUTHORIZED';
+        gateBadge.className = 'inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-online-bg text-status-online-text border border-status-online/30 font-label text-label-md';
+        gateWhat.textContent = 'Template deployments, Start, and Stop operations are permitted on this host.';
+        gateWhy.textContent = 'Host agent verified Docker socket access (/var/run/docker.sock) and operator authorized control.';
+        gateStep.textContent = 'Revoke authorization below if this host should become read-only for containers.';
+        gateBtn.textContent = 'Revoke Docker Authorization';
+      } else {
+        gateBadge.textContent = 'LOCKED';
+        gateBadge.className = 'inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-offline-bg text-status-offline-text border border-status-offline/30 font-label text-label-md';
+        gateWhat.textContent = 'Container deployments, Start, and Stop are disabled on this host.';
+        gateWhy.textContent = h.status === 'ONLINE' ? 'Docker socket authorization has not been granted by an ADMIN.' : `Host is ${h.status}; control plane cannot verify Docker socket.`;
+        gateStep.textContent = h.status === 'ONLINE' ? 'Click Authorize Docker Control and confirm in the dialog.' : 'Restore host connectivity to ONLINE before authorizing Docker control.';
+        gateBtn.textContent = 'Authorize Docker Control';
+      }
+
+      const canMutateGate = currentRole === 'ADMIN' && (h.status === 'ONLINE' || h.status === 'STALE');
+      gateBtn.disabled = !canMutateGate;
+      if (currentRole === 'VIEWER') {
+        gateBtn.className = 'px-lg py-sm rounded bg-surface-container text-on-surface-muted border border-outline-variant opacity-70 cursor-not-allowed font-label text-label-lg';
+        gateBlock.textContent = 'Blocked: VIEWER role is read-only. Switch to ADMIN to modify the Docker authorization gate.';
+      } else if (!canMutateGate) {
+        gateBtn.className = 'px-lg py-sm rounded bg-surface-container text-on-surface-muted border border-outline-variant opacity-70 cursor-not-allowed font-label text-label-lg';
+        gateBlock.textContent = `Blocked: Host must be ONLINE or STALE to change Docker authorization (current: ${h.status}).`;
+      } else {
+        gateBtn.className = 'px-lg py-sm rounded bg-primary text-on-primary border border-primary hover:bg-on-primary-container font-label text-label-lg cursor-pointer';
+        gateBlock.textContent = '';
+      }
+    }
+
+    function applyRole(role) {
+      currentRole = role;
+      try { sessionStorage.setItem('nimbus_role', role); } catch (e) {}
+      document.querySelectorAll('[data-role-btn]').forEach(btn => {
+        btn.className = btn.dataset.roleBtn === role
+          ? 'px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer'
+          : 'px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer';
+      });
+      document.getElementById('role-hint').textContent = role === 'ADMIN' ? 'Full operational control enabled.' : 'Read-only mode: write actions blocked.';
+      document.getElementById('header-role-badge').textContent = role === 'ADMIN' ? 'Role: ADMIN' : 'Role: VIEWER (Read-only)';
+      renderHost();
+    }
+
+    document.querySelectorAll('[data-role-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyRole(btn.dataset.roleBtn);
+        showToast(`Switched to ${btn.dataset.roleBtn} role`);
+      });
+    });
+
+    document.querySelectorAll('[data-host-select]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeHostKey = btn.dataset.hostSelect;
+        renderHost();
+      });
+    });
+
+    document.querySelectorAll('[data-tab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.tab;
+        document.querySelectorAll('[data-tab]').forEach(t => {
+          const active = t.dataset.tab === target;
+          t.setAttribute('aria-selected', String(active));
+          t.className = active
+            ? 'px-lg py-md border-b-2 border-primary text-primary font-label text-label-lg cursor-pointer'
+            : 'px-lg py-md border-b-2 border-transparent text-on-surface-muted hover:text-on-surface font-label text-label-lg cursor-pointer';
+        });
+        ['overview', 'monitoring', 'deployments', 'activity'].forEach(p => {
+          document.getElementById(`tab-${p}`).classList.toggle('hidden', p !== target);
+        });
+      });
+    });
+
+    document.getElementById('copy-host-id').addEventListener('click', () => {
+      const id = document.getElementById('host-id-code').textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(id).catch(() => {});
+      showToast(`Copied Host ID: ${id}`);
+    });
+
+    const modal = document.getElementById('gate-modal');
+    document.getElementById('gate-action-btn').addEventListener('click', () => {
+      const h = HOSTS[activeHostKey];
+      document.getElementById('gate-modal-body').textContent = h.dockerAuthorized
+        ? `Revoking Docker authorization on ${activeHostKey} will immediately block new deployments and container Start/Stop actions.`
+        : `Authorizing Docker control on ${activeHostKey} permits approved template deployments and container lifecycle actions.`;
+      modal.showModal();
+    });
+    document.getElementById('gate-modal-close').addEventListener('click', () => modal.close());
+    document.getElementById('gate-modal-cancel').addEventListener('click', () => modal.close());
+    document.getElementById('gate-modal-confirm').addEventListener('click', () => {
+      HOSTS[activeHostKey].dockerAuthorized = !HOSTS[activeHostKey].dockerAuthorized;
+      modal.close();
+      renderHost();
+      showToast(`Docker authorization updated for ${activeHostKey}`);
+    });
+
+    function formatUtcWib(date) {
+      const pad = n => String(n).padStart(2, '0');
+      const utc = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} UTC`;
+      const wibDate = new Date(date.getTime() + 7 * 3600 * 1000);
+      const wib = `${pad(wibDate.getUTCHours())}:${pad(wibDate.getUTCMinutes())}:${pad(wibDate.getUTCSeconds())} WIB`;
+      return `${utc} (${wib})`;
+    }
+
+    const OFFSET_SEC = { 'prod-jkt-01': 14, 'edge-sgp-02': 374, 'db-jkt-03': 1122, 'worker-fra-04': 7860, 'staging-tok-05': null };
+    function tickClock() {
+      const now = new Date();
+      const el = document.getElementById('realtime-clock');
+      if (el) el.textContent = formatUtcWib(now);
+      const off = OFFSET_SEC[activeHostKey];
+      if (off !== null && off !== undefined) {
+        const ts = formatUtcWib(new Date(now.getTime() - off * 1000));
+        const ageTxt = off < 60 ? `${off}s ago` : off < 3600 ? `${Math.floor(off / 60)}m ${off % 60}s ago` : `${Math.floor(off / 3600)}h ${Math.floor((off % 3600) / 60)}m ago`;
+        document.getElementById('host-heartbeat').textContent = `${ageTxt} · ${ts}`;
+        document.getElementById('host-telemetry').textContent = `${ageTxt} · ${ts}`;
+      }
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    document.getElementById('refresh-host-btn').addEventListener('click', () => showToast(`Refreshed ${activeHostKey} · ${formatUtcWib(new Date())}`));
+    document.getElementById('mobile-nav-toggle').addEventListener('click', () => document.getElementById('primary-nav').classList.toggle('hidden'));
+
+    applyRole(currentRole);
+  </script>
+
+
+</body></html>

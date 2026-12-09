@@ -1,0 +1,265 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — NimbusOps</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-ground': '#F0F9FF',
+        'sky-wash': '#E0F2FE',
+        'surface': '#F5FAFE',
+        'on-surface': '#020617',
+        'surface-container-low': '#EAF3FB',
+        'surface-container': '#E4EFF8',
+        'on-surface-strong': '#0F172A',
+        'on-surface-secondary': '#1E293B',
+        'on-surface-muted': '#334155',
+        'outline-variant': '#BAE6FD',
+        'outline': '#7DD3FC',
+        'primary': '#0369A1',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E0F2FE',
+        'on-primary-container': '#0C4A6E',
+        'status-online': '#059669',
+        'status-online-bg': '#ECFDF5',
+        'status-online-text': '#065F46',
+        'status-stale': '#D97706',
+        'status-stale-bg': '#FFFBEB',
+        'status-stale-text': '#92400E',
+        'status-offline': '#DC2626',
+        'status-offline-bg': '#FEF2F2',
+        'status-offline-text': '#991B1B',
+        'status-info': '#0284C7',
+        'status-info-bg': '#E0F2FE',
+        'status-info-text': '#075985',
+        'status-revoked': '#7C3AED',
+        'status-revoked-bg': '#F5F3FF',
+        'status-revoked-text': '#5B21B6',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .sky-canvas-glow { background-image: radial-gradient(ellipse 80% 40% at 50% 0%, rgba(125, 211, 252, 0.28), transparent); }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-sky-ground to-sky-wash sky-canvas-glow text-on-surface font-body antialiased min-h-[1024px] flex flex-col justify-between">
+  <!-- Minimal Control Plane Top Strip -->
+  <header class="w-full border-b border-outline-variant bg-surface/90 px-lg lg:px-xl py-md flex flex-wrap items-center justify-between gap-md">
+    <div class="flex items-center gap-sm">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="shrink-0">
+        <rect x="2" y="2" width="20" height="20" rx="5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"></rect>
+        <path d="M7 14.5C7 12.8431 8.34315 11.5 10 11.5C10.35 11.5 10.686 11.56 10.998 11.671C11.495 10.398 12.735 9.5 14.182 9.5C16.069 9.5 17.6 11.031 17.6 12.918C17.6 13.063 17.591 13.206 17.573 13.346C18.382 13.68 18.95 14.474 18.95 15.4C18.95 16.615 17.965 17.6 16.75 17.6H9.7C8.209 17.6 7 16.212 7 14.5Z" fill="#0369A1"></path>
+      </svg>
+      <span class="font-headline text-headline-sm text-on-surface">NimbusOps</span>
+      <span class="font-label text-label-md text-on-surface-muted border-l border-outline-variant pl-sm">Self-Hosted Control Plane</span>
+    </div>
+    <div class="flex items-center gap-md">
+      <span class="inline-flex items-center gap-xs font-label text-label-md text-status-online-text">
+        <span class="w-2 h-2 rounded-full bg-status-online" aria-hidden="true"></span>
+        API Ready · 14ms
+      </span>
+      <span id="realtime-clock" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">--:--:-- UTC (--:--:-- WIB)</span>
+    </div>
+  </header>
+
+  <!-- Centered Auth Card -->
+  <main class="flex-1 flex items-center justify-center px-lg py-2xl">
+    <section aria-labelledby="login-heading" class="w-full max-w-md bg-surface border border-outline-variant rounded-md overflow-hidden">
+      <div class="px-xl py-lg border-b border-outline-variant bg-surface-container-low">
+        <h1 id="login-heading" class="font-headline text-headline-lg text-on-surface">Operator Sign In</h1>
+        <p class="font-body text-body-sm text-on-surface-muted mt-xs">Authenticate to access fleet telemetry, host gates, and approved Docker deployments.</p>
+      </div>
+
+      <form id="login-form" class="p-xl space-y-lg" novalidate>
+        <!-- Inline Auth Error Banner -->
+        <div id="auth-error" class="hidden bg-status-offline-bg border border-status-offline/40 rounded px-md py-sm flex items-start gap-sm" role="alert">
+          <span class="material-symbols-outlined text-[18px] text-status-offline shrink-0 mt-xs" aria-hidden="true">error</span>
+          <p id="auth-error-text" class="font-body text-body-sm text-status-offline-text">Invalid operator email or password.</p>
+        </div>
+
+        <div class="space-y-xs">
+          <label for="operator-email" class="font-label text-label-md text-on-surface-strong block">Operator Email or Username</label>
+          <input id="operator-email" name="email" type="email" value="admin@nimbusops.local" autocomplete="username" required class="w-full rounded bg-surface border border-outline-variant focus:border-outline focus:ring-2 focus:ring-status-info font-mono text-mono-sm text-on-surface px-md py-sm">
+        </div>
+
+        <div class="space-y-xs">
+          <div class="flex items-center justify-between">
+            <label for="operator-password" class="font-label text-label-md text-on-surface-strong block">Password</label>
+            <button type="button" id="toggle-pw-btn" class="font-label text-label-sm text-primary hover:underline cursor-pointer">Show password</button>
+          </div>
+          <input id="operator-password" name="password" type="password" value="nimbus-ops-2026" autocomplete="current-password" required class="w-full rounded bg-surface border border-outline-variant focus:border-outline focus:ring-2 focus:ring-status-info font-mono text-mono-sm text-on-surface px-md py-sm">
+        </div>
+
+        <div class="flex items-center justify-between gap-md">
+          <label class="inline-flex items-center gap-sm cursor-pointer">
+            <input id="remember-session" type="checkbox" checked class="rounded border-outline-variant text-primary focus:ring-status-info">
+            <span class="font-body text-body-sm text-on-surface-secondary">Keep session for 12 hours</span>
+          </label>
+          <span class="font-mono text-label-sm text-on-surface-muted">TLS 1.3</span>
+        </div>
+
+        <a id="signin-btn" href="../fleet-overview/FleetOverview.html?role=ADMIN" class="w-full inline-flex items-center justify-center gap-sm px-lg py-sm rounded bg-primary text-on-primary border border-primary hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info font-label text-label-lg cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>
+          <span>Sign In to Console</span>
+        </a>
+
+        <!-- Quick Role Credential Selector for Prototype Testing -->
+        <div class="pt-md border-t border-outline-variant space-y-sm">
+          <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider block">Prototype Session Presets</span>
+          <div class="grid grid-cols-3 gap-xs">
+            <button type="button" data-preset="admin" class="px-sm py-xs rounded-sm bg-surface-container-low border border-outline-variant hover:border-outline font-label text-label-md text-on-surface-strong cursor-pointer">ADMIN</button>
+            <button type="button" data-preset="viewer" class="px-sm py-xs rounded-sm bg-surface-container-low border border-outline-variant hover:border-outline font-label text-label-md text-on-surface-strong cursor-pointer">VIEWER</button>
+            <button type="button" data-preset="invalid" class="px-sm py-xs rounded-sm bg-status-offline-bg border border-status-offline/30 font-label text-label-md text-status-offline-text cursor-pointer">Test Error</button>
+          </div>
+          <p class="font-body text-body-sm text-on-surface-muted">Selecting VIEWER signs in with read-only permissions; all write controls remain disabled.</p>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="w-full border-t border-outline-variant bg-surface/80 px-lg lg:px-xl py-md flex flex-wrap items-center justify-between gap-sm text-body-sm text-on-surface-muted">
+    <span>Control Plane v0.9.4 · Build <code class="font-mono text-mono-sm">8a4c19e</code></span>
+    <span>Local authentication · Audit logging active</span>
+  </footer>
+
+  <script>
+    function formatUtcWib(date) {
+      const pad = n => String(n).padStart(2, '0');
+      const utc = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} UTC`;
+      const wibDate = new Date(date.getTime() + 7 * 3600 * 1000);
+      const wib = `${pad(wibDate.getUTCHours())}:${pad(wibDate.getUTCMinutes())}:${pad(wibDate.getUTCSeconds())} WIB`;
+      return `${utc} (${wib})`;
+    }
+
+    function tickClock() {
+      const el = document.getElementById('realtime-clock');
+      if (el) el.textContent = formatUtcWib(new Date());
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    const emailInput = document.getElementById('operator-email');
+    const pwInput = document.getElementById('operator-password');
+    const signinBtn = document.getElementById('signin-btn');
+
+    function syncSigninTarget() {
+      const email = emailInput.value.trim().toLowerCase();
+      const role = email.includes('viewer') ? 'VIEWER' : 'ADMIN';
+      signinBtn.href = `../fleet-overview/FleetOverview.html?role=${role}`;
+    }
+
+    emailInput.addEventListener('input', syncSigninTarget);
+
+    document.getElementById('toggle-pw-btn').addEventListener('click', (e) => {
+      const show = pwInput.type === 'password';
+      pwInput.type = show ? 'text' : 'password';
+      e.target.textContent = show ? 'Hide password' : 'Show password';
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.preset;
+        const err = document.getElementById('auth-error');
+        err.classList.add('hidden');
+        if (p === 'admin') {
+          emailInput.value = 'admin@nimbusops.local';
+          pwInput.value = 'nimbus-ops-2026';
+        } else if (p === 'viewer') {
+          emailInput.value = 'viewer@nimbusops.local';
+          pwInput.value = 'nimbus-view-2026';
+        } else {
+          emailInput.value = 'revoked@nimbusops.local';
+          pwInput.value = 'wrong-secret';
+          document.getElementById('auth-error-text').textContent = 'Authentication failed: operator account revoked or invalid credentials.';
+          err.classList.remove('hidden');
+        }
+        syncSigninTarget();
+      });
+    });
+
+    signinBtn.addEventListener('click', (e) => {
+      const email = emailInput.value.trim().toLowerCase();
+      const pw = pwInput.value;
+      const err = document.getElementById('auth-error');
+
+      if (!email || !pw || email.includes('revoked') || pw === 'wrong-secret') {
+        e.preventDefault();
+        document.getElementById('auth-error-text').textContent = 'Authentication failed: check your operator email and password.';
+        err.classList.remove('hidden');
+        return;
+      }
+
+      const role = email.includes('viewer') ? 'VIEWER' : 'ADMIN';
+      try { sessionStorage.setItem('nimbus_role', role); } catch (ex) {}
+      syncSigninTarget();
+    });
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      signinBtn.click();
+    });
+  </script>
+
+
+</body></html>
