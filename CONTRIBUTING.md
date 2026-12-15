@@ -10,8 +10,11 @@ changes focused, reviewable, and supported by evidence.
 2. Agree on task scope and ownership with the group. Owners and reviewer assignments
    are not yet confirmed. Record unresolved requirements rather than inventing them.
 3. Check `git status --short --branch` and preserve existing local work.
-4. Create a focused branch from the agreed baseline. Phase 0 uses
-   `docs/nimbusops-foundation`; later work may use `feat/`, `fix/`, or `docs/` prefixes.
+4. Create a focused branch from the agreed baseline, using `feat/`, `fix/`,
+   or `docs/` prefixes. Note that `main` (the default branch) and
+   `integration/full-mvp-rc` have diverged; confirm which baseline a change
+   targets before branching. Documentation entry point:
+   [docs/README.md](docs/README.md).
 
 ## Change conventions
 
@@ -21,8 +24,6 @@ changes focused, reviewable, and supported by evidence.
 - Reference PRD requirement IDs and acceptance criteria where applicable.
 - Use conventional commits, for example `docs: clarify monitoring acceptance gate`.
 - Avoid unrelated cleanup, speculative frameworks, and unnecessary dependencies.
-- Phase 0 permits documentation and repository hygiene only: no application code,
-  dependencies, Compose services, deployment, or infrastructure provisioning.
 
 ## Validation and review
 
@@ -31,14 +32,19 @@ Check Markdown headings, tables, code fences, and relative links. Verify that ea
 completion claim has evidence and that only intended files are staged with
 `git diff --cached --name-status` and `git diff --cached --check`.
 
-There is no application test suite or CI pipeline yet. Documentation-only work
-requires document checks, not invented runtime results. Future feature changes
-must include checks appropriate to the phase acceptance criteria and describe how
-to reproduce them using an isolated test host.
+Run the checks that match the change (see
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) section 4): Python suite from the
+repo root (`python -m pytest`), frontend tests and build from `frontend/`
+(`npm test`, `npm run build`). CI runs the same gates on pull requests to
+`main` and pushes to `main` ([docs/CI.md](docs/CI.md)); it does not run on
+other branches, so a green local run matters there. Documentation-only work
+requires document/link checks, not invented runtime results. Feature changes
+must include checks appropriate to the phase acceptance criteria and describe
+how to reproduce them using an isolated test host.
 
 Request group review with a summary, scope, validation evidence, and open issues.
-Push, merge, and deployment require explicit authorization for this Phase 0 task;
-its delivery is a local commit. Do not rewrite history or force-push.
+Push, merge, and deployment require explicit authorization. Do not rewrite
+history or force-push.
 
 ## Secrets and host safety
 
@@ -48,9 +54,10 @@ filter, not proof that content is safe. Inspect new and staged files before comm
 If a credential is discovered, do not quote it in an issue or commit; notify the
 owner privately and arrange revocation/rotation before any approved remediation.
 
-No runtime variables are defined yet, so there is no `.env.example`. Add one with
-placeholders only when actual configuration requirements exist. Never copy a
-working secret into an example.
+Runtime configuration is documented in
+[docs/ENV_REFERENCE.md](docs/ENV_REFERENCE.md); `backend/.env.example` and
+`agent/.env.example` contain placeholders only. Never copy a working secret
+into an example.
 
 Use isolated Ubuntu VMs for future testing. Do not expose the Docker TCP API or
 allow arbitrary shell commands. Production DavidLab is not an authorized mutation

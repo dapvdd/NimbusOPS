@@ -64,3 +64,11 @@ never replaced silently, and a telemetry-only unit that cannot see Docker.
 These files have not been installed or exercised on a Linux host in this
 session. Treat service startup, sandbox behavior, and multi-host enrollment as
 unverified until an approved infrastructure test records evidence.
+
+## See also
+
+- Release packaging overview: [../README.md](../README.md)
+- Deployment procedure: [../../docs/RELEASE_RUNBOOK.md](../../docs/RELEASE_RUNBOOK.md)
+- Environment variables: [../../docs/ENV_REFERENCE.md](../../docs/ENV_REFERENCE.md)
+- Security model: [../../docs/SECURITY.md](../../docs/SECURITY.md)
+- Repository overview: [../../README.md](../../README.md)
