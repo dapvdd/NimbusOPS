@@ -7,4 +7,4 @@ httpx==0.28.1
 
 # Test dependencies
 pytest==9.0.3
-cryptography==50.0.1
+cryptography==51.0.1
