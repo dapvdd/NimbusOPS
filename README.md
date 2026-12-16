@@ -51,7 +51,7 @@ Docker Engine is required to validate real deployment and lifecycle behavior. It
 
 ## Quality checks
 
-The GitHub Actions workflow runs backend and agent tests, a backend-only install guard, frontend tests, a frontend type-check/build, a dependency audit (pip-audit + `npm audit --audit-level=high`), and the p0 always-on Python tests on pull requests and pushes to `main`. Dependabot watches pip, npm, and GitHub Actions weekly.
+The GitHub Actions workflow runs backend and agent tests, a backend-only install guard, frontend tests, a frontend type-check/build, a dependency audit (pip-audit + `npm audit --audit-level=high`), and the p0 always-on Python tests on pull requests and pushes to `main`. Dependabot opens one grouped minor/patch pull request per ecosystem/directory (pip and npm weekly, GitHub Actions monthly); major version updates are planned manual migrations, not bot pull requests.
 
 ```bash
 # From the repository root

@@ -53,6 +53,32 @@ major, minor, and patch releases.
   Python lockfile, so caching is skipped rather than keyed on an incomplete
   manifest.
 
+## Dependency updates (Dependabot)
+
+`.github/dependabot.yml` opens at most one grouped pull request per
+ecosystem/directory (`open-pull-requests-limit: 1`), containing minor and
+patch updates only:
+
+| Ecosystem | Directory | Schedule | Group |
+|---|---|---|---|
+| pip | `/backend` | weekly | `backend-pip` |
+| pip | `/agent` | weekly | `agent-pip` |
+| npm | `/frontend` | weekly | `frontend-npm` |
+| github-actions | `/` | monthly | `github-actions` |
+
+Major version updates are ignored for every ecosystem
+(`version-update:semver-major`): a major bump is a planned, manual migration
+with its own branch and verification, not a bot pull request. This only
+defers routine version updates; Dependabot security updates are separate
+and still arrive. Grouped pull requests use the `build(deps)` commit prefix
+and the `dependencies` label.
+
+When a grouped pip pull request is merged, regenerate
+`backend/constraints.txt` from a clean install and re-run the dependency
+audit, as described in [DEVELOPMENT.md](DEVELOPMENT.md). If one package in a
+grouped pull request breaks CI, fix or split that package out manually
+instead of merging a red group.
+
 ## Network dependencies
 
 CI downloads pinned actions, the pinned Node/Python runtimes, and packages from

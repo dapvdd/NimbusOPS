@@ -431,8 +431,10 @@ Python tests, backend-only install/import guard, frontend tests, frontend
 build, dependency audit (pip-audit + `npm audit --audit-level=high`), and
 the p0 always-on Python tests. The p0 shell tests need root on a disposable
 Linux host and the `.ps1` tests need Windows, so they stay manual runbook
-steps. Dependabot watches pip (backend + agent), npm (frontend), and
-GitHub Actions weekly.
+steps. Dependabot watches pip (backend + agent) and npm (frontend)
+weekly, and GitHub Actions monthly, opening one grouped minor/patch
+pull request per ecosystem/directory; major version updates are
+deferred to planned manual migrations (see [CI.md](CI.md)).
 
 ## Backup / restore
 
