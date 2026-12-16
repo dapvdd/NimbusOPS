@@ -15,6 +15,7 @@ This index points to the current guides and the evidence used to assess NimbusOp
 - [PRD source digest](PRD.md) — summary and status of the supplied draft requirements.
 - [Roadmap](ROADMAP.md) — phase scope and acceptance gates.
 - [Architecture](ARCHITECTURE.md) — implemented components, trust boundaries, and future decisions.
+- [Alembic migration plan](ALEMBIC_MIGRATION_PLAN.md) — proposal for moving from the hand-written migrator to Alembic; owner decisions required before execution.
 - [API contract](API.md) — implemented endpoints and operation states.
 - [Data contract](DATA_CONTRACT.md) — units, freshness thresholds, timestamps, and retention.
 - [Security model](SECURITY.md) — enrollment, operator authentication, and Docker execution boundaries.
