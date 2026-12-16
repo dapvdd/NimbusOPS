@@ -62,9 +62,56 @@ def test_run_telemetry_only_no_executor_or_worker(monkeypatch, tmp_path, reject)
 @pytest.mark.parametrize("flag", [False, True])
 def test_cli_telemetry_only_opt_in(monkeypatch, tmp_path, flag):
     monkeypatch.delenv("NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN", raising=False)
+    monkeypatch.delenv("NIMBUSOPS_AGENT_MODE", raising=False)
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "test")
     captured = []
     monkeypatch.setattr(main, "run", lambda cfg: captured.append(cfg) or 0)
     args = ["--state-file", str(tmp_path / "a.json")]
     assert main.main(args + (["--telemetry-only"] if flag else [])) == 0
     assert captured[0].telemetry_only is flag
+
+
+@pytest.mark.parametrize(
+    "env_mode,flag,expected",
+    [
+        ("telemetry-only", False, True),
+        ("executor", False, False),
+        # The flag only ever narrows Docker access; it wins over the env.
+        ("executor", True, True),
+        ("telemetry-only", True, True),
+    ],
+)
+def test_cli_agent_mode_env(monkeypatch, tmp_path, env_mode, flag, expected):
+    """NIMBUSOPS_AGENT_MODE (wizard/wrapper spelling) must reach Config."""
+    monkeypatch.delenv("NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN", raising=False)
+    monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "test")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_MODE", env_mode)
+    captured = []
+    monkeypatch.setattr(main, "run", lambda cfg: captured.append(cfg) or 0)
+    args = ["--state-file", str(tmp_path / "a.json")]
+    assert main.main(args + (["--telemetry-only"] if flag else [])) == 0
+    assert captured[0].telemetry_only is expected
+
+
+def test_cli_agent_mode_env_invalid_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.delenv("NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN", raising=False)
+    monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "test")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_MODE", "root")
+    monkeypatch.setattr(
+        main, "run", lambda cfg: (_ for _ in ()).throw(AssertionError("ran"))
+    )
+    assert main.main(["--state-file", str(tmp_path / "a.json")]) == 2
+
+
+@pytest.mark.parametrize("telemetry_only,expected", [(True, "telemetry-only"), (False, "executor")])
+def test_collect_host_info_reports_agent_mode(tmp_path, telemetry_only, expected):
+    from nimbusops_agent.config import collect_host_info
+
+    cfg = Config(
+        server_url="https://test",
+        enrollment_token="test",
+        state_file=tmp_path / "agent.json",
+        telemetry_only=telemetry_only,
+    )
+    assert collect_host_info(cfg)["agent_mode"] == expected
+    assert "agent_mode" not in collect_host_info(None)

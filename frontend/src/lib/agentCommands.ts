@@ -85,3 +85,38 @@ sudo systemctl enable --now <name-of-the-unit-you-installed>`;
     foregroundTab,
   };
 }
+
+/**
+ * Windows CMD variant of the install step, for a manual run from a repo
+ * checkout (no systemd, no shell wrapper to translate the mode). The mode
+ * is carried both as NIMBUSOPS_AGENT_MODE — which the agent itself honors
+ * — and, for telemetry-only, as the explicit --telemetry-only flag, so a
+ * later run in the same CMD session cannot silently become an executor.
+ *
+ * The single-use bootstrap token is filled in from the wizard (it is
+ * already shown once in the token step); it is cleared from the CMD
+ * session after the agent exits. Values that are not CMD-safe fall back
+ * to placeholders instead of being interpolated into the snippet.
+ */
+export function windowsInstallCommand(
+  origin: string,
+  hostname: string,
+  token: string,
+  mode: "telemetry-only" | "executor" = "telemetry-only"
+): string {
+  const safeHostname = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/.test(hostname)
+    ? hostname
+    : "<hostname>";
+  const safeToken = /^[A-Za-z0-9_-]+$/.test(token) ? token : "<paste-bootstrap-token>";
+  const safeOrigin = /^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(origin) ? origin : "<server-url>";
+  return `rem Run from the NimbusOps repo root in Windows CMD.
+rem The bootstrap token below is single-use; do not share this snippet.
+set NIMBUSOPS_AGENT_SERVER_URL=${safeOrigin}
+set NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN=${safeToken}
+set NIMBUSOPS_AGENT_HOSTNAME=${safeHostname}
+set NIMBUSOPS_AGENT_MODE=${mode}
+set NIMBUSOPS_AGENT_INTERVAL=10
+cd agent
+..\\.venv\\Scripts\\python -m nimbusops_agent.main${mode === "telemetry-only" ? " --telemetry-only" : ""}
+set NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN=`;
+}

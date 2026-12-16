@@ -50,6 +50,9 @@ class EnrollRequest(BaseModel):
     boot_time: datetime | None = None
     # Phase 4 (FR-19): optional environment metadata at enroll time.
     environment: Literal["PRIVATE", "PUBLIC-CLOUD"] | None = None
+    # Mode the enrolling agent runs in (same literal as heartbeat). Optional
+    # for older agents; heartbeat remains the per-cycle source of truth.
+    agent_mode: Literal["executor", "telemetry-only"] | None = None
 
 
 class EnrollResponse(BaseModel):

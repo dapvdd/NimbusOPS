@@ -383,6 +383,10 @@ def collect_host_info(cfg: Config | None = None) -> dict:
         "total_memory_bytes": vm.total,
         "boot_time": None,  # Filled by collect_telemetry's psutil.boot_time().
     }
-    if cfg is not None and cfg.environment is not None:
-        info["environment"] = cfg.environment
+    if cfg is not None:
+        # Report the mode this process actually runs in, so the host detail
+        # is correct from enrollment — not only after the first heartbeat.
+        info["agent_mode"] = "telemetry-only" if cfg.telemetry_only else "executor"
+        if cfg.environment is not None:
+            info["environment"] = cfg.environment
     return info

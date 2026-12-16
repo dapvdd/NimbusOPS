@@ -115,4 +115,6 @@ def test_enroll_request_fields_are_additive_only():
     old = _BASELINE_ENROLL_REQUEST
     new = _extract_schema_fields(REPO_WT, "backend/app/schemas/__init__.py", "EnrollRequest")
     assert old <= new, f"fields removed from EnrollRequest: {old - new}"
-    assert new - old == {"environment"}
+    # environment (Phase 4) + agent_mode (mode reported at enrollment,
+    # same literal as heartbeat) are the documented additive fields.
+    assert new - old == {"environment", "agent_mode"}

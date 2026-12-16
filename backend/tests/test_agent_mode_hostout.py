@@ -159,3 +159,30 @@ def test_partial_unique_active_token_index_exists():
         rows = conn.execute(text("SELECT name FROM sqlite_master WHERE type='index'")).fetchall()
     names = {r[0] for r in rows}
     assert "ux_bootstrap_tokens_active_hostname" in names
+
+
+def test_enrollment_persists_reported_agent_mode(client, enroll_token):
+    """Mode reported at enrollment is stored before any heartbeat arrives."""
+    resp = client.post(
+        "/api/v1/agents/enroll",
+        json={
+            "hostname": "mode-host",
+            "enrollment_token": enroll_token,
+            "agent_mode": "telemetry-only",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    host_id = resp.json()["host_id"]
+    assert client.get(f"/api/v1/hosts/{host_id}").json()["agent_mode"] == "telemetry-only"
+
+
+def test_enrollment_rejects_invalid_agent_mode(client, enroll_token):
+    resp = client.post(
+        "/api/v1/agents/enroll",
+        json={
+            "hostname": "mode-host",
+            "enrollment_token": enroll_token,
+            "agent_mode": "root",
+        },
+    )
+    assert resp.status_code == 422

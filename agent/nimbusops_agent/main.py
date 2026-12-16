@@ -492,6 +492,21 @@ def main(argv: list[str] | None = None) -> int:
             print("nimbusops-agent: invalid configuration: enrollment token file is empty", file=sys.stderr)
             return 2
 
+    # The onboarding wizard and the reviewed wrapper already speak
+    # NIMBUSOPS_AGENT_MODE; honor it in the agent itself so a manual run
+    # (e.g. Windows CMD, where no wrapper translates it to a flag) cannot
+    # silently fall back to executor. --telemetry-only always wins: an
+    # explicit flag may only ever narrow Docker access, never widen it.
+    agent_mode_env = os.environ.get("NIMBUSOPS_AGENT_MODE", "").strip().lower()
+    if agent_mode_env not in ("", "telemetry-only", "executor"):
+        print(
+            "nimbusops-agent: invalid configuration: "
+            "NIMBUSOPS_AGENT_MODE must be telemetry-only or executor",
+            file=sys.stderr,
+        )
+        return 2
+    telemetry_only = args.telemetry_only or agent_mode_env == "telemetry-only"
+
     allow_insecure_raw = os.environ.get("NIMBUSOPS_AGENT_ALLOW_INSECURE_HTTP", "").strip().lower()
     if allow_insecure_raw in ("", "false", "0", "no"):
         allow_insecure_http = bool(args.allow_insecure_http)
@@ -522,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.state_file or os.environ.get("NIMBUSOPS_AGENT_STATE_FILE", str(pathlib.Path.home() / ".nimbusops" / "agent.json"))
             ),
             once=args.once,
-            telemetry_only=args.telemetry_only,
+            telemetry_only=telemetry_only,
             environment=(os.environ.get("NIMBUSOPS_AGENT_ENVIRONMENT", "").strip() or None),
             allow_insecure_http=allow_insecure_http,
         )

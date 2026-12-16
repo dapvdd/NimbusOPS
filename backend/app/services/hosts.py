@@ -140,6 +140,7 @@ def enroll_host(db: Session, req: EnrollRequest, via_bootstrap: bool = False, *,
         existing.is_revoked = False
         existing.revoked_at = None
         existing.enrollment_status = "ENROLLED"
+        existing.agent_mode = req.agent_mode
         existing.credential_version = (existing.credential_version or 1) + 1
         record_host_event(
             db,
@@ -172,6 +173,7 @@ def enroll_host(db: Session, req: EnrollRequest, via_bootstrap: bool = False, *,
         docker_enabled=False,
         environment=getattr(req, "environment", None) or "PRIVATE",
         credential_version=1,
+        agent_mode=req.agent_mode,
         agent_version=req.agent_version,
         platform=req.platform,
         platform_release=req.platform_release,

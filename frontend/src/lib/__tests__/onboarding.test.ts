@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveOnboardingState, findHostByHostname } from "../onboarding";
-import { installCommands } from "../agentCommands";
+import { installCommands, windowsInstallCommand } from "../agentCommands";
 
 describe("onboarding pure functions", () => {
   it("derives WAITING when token is not consumed, not revoked, and not expired", () => {
@@ -84,5 +84,34 @@ describe("agentCommands security invariants", () => {
     const exec = installCommands("https://ops.example.internal", "/var/lib/nimbusops-agent", "executor");
     expect(exec.systemdTab).toContain("nimbusops-agent-executor.service.example");
     expect(exec.foregroundTab).not.toContain("--telemetry-only");
+  });
+});
+
+
+describe("windowsInstallCommand", () => {
+  it("fills origin, hostname, token, mode and the telemetry-only flag", () => {
+    const cmd = windowsInstallCommand("http://127.0.0.1:8000", "zims", "tok_ABC-123", "telemetry-only");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_SERVER_URL=http://127.0.0.1:8000");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN=tok_ABC-123");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_HOSTNAME=zims");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_MODE=telemetry-only");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_INTERVAL=10");
+    expect(cmd).toContain("cd agent");
+    expect(cmd).toContain("..\\.venv\\Scripts\\python -m nimbusops_agent.main --telemetry-only");
+    // Token is cleared from the CMD session after the agent exits.
+    expect(cmd.trimEnd().endsWith("set NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN=")).toBe(true);
+  });
+
+  it("executor mode drops --telemetry-only but still names the mode", () => {
+    const cmd = windowsInstallCommand("https://ops.example.internal", "edge-01", "tok_ABC-123", "executor");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_MODE=executor");
+    expect(cmd).not.toContain("--telemetry-only");
+  });
+
+  it("never interpolates CMD-unsafe values into the snippet", () => {
+    const cmd = windowsInstallCommand("http://127.0.0.1:8000", "zims & calc", "tok & calc", "telemetry-only");
+    expect(cmd).not.toContain("calc");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_HOSTNAME=<hostname>");
+    expect(cmd).toContain("set NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN=<paste-bootstrap-token>");
   });
 });

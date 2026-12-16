@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, ApiFailure } from "../api/client";
 import type { Host } from "../api/types";
-import { installCommands, verifiedInstallCommand } from "../lib/agentCommands";
+import { installCommands, verifiedInstallCommand, windowsInstallCommand } from "../lib/agentCommands";
 import { guidanceFor } from "../lib/errorGuidance";
 import { enrollmentProof, findHostByHostname } from "../lib/onboarding";
 import { Button } from "../ui/Button";
@@ -225,6 +225,7 @@ export function ManualOnboarding() {
   const commands = mode === "telemetry-only"
     ? { promptToFile: verified, systemdTab: "# The verified installer above enrolls and starts the service. Do not run it twice.", foregroundTab: "# For diagnostics: sudo journalctl -u nimbusops-agent -n 50 --no-pager" }
     : legacyCommands;
+  const windowsCmd = windowsInstallCommand(window.location.origin, hostname.trim(), tokenData?.token ?? "", mode);
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 py-6">
@@ -527,6 +528,7 @@ export function ManualOnboarding() {
             <h2 className="nimbus-heading text-base font-semibold text-ink-100">Run Agent On Host</h2>
             <p className="text-xs text-ink-300 mt-1">
               Execute these commands on <strong className="font-mono">{hostname}</strong>. The bootstrap token is entered securely into a protected 0600 file.
+              On Windows, skip Step A and use the Windows CMD tab in Step B instead.
             </p>
           </div>
 
@@ -564,6 +566,19 @@ export function ManualOnboarding() {
                     content: (
                       <div className="pt-2">
                         <CopyField value={commands.foregroundTab} label="Foreground run command" />
+                      </div>
+                    ),
+                  },
+                  {
+                    id: "windows",
+                    label: "Windows CMD",
+                    content: (
+                      <div className="pt-2 space-y-2">
+                        <p className="text-xs text-ink-300">
+                          Run from the NimbusOps repo root in CMD. The single-use bootstrap token is
+                          filled in below; do not share this snippet.
+                        </p>
+                        <CopyField value={windowsCmd} label="Windows CMD run command" />
                       </div>
                     ),
                   },
