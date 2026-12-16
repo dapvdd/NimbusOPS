@@ -40,6 +40,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --disable-pip-version-check \
+            -c backend/constraints.txt \
             -r backend/requirements.txt \
             -r agent/requirements.txt
 
@@ -48,6 +49,39 @@ jobs:
       # Docker executor; no Docker Engine or external host is required.
       - name: Run Python test suite
         run: python -m pytest -q
+
+  backend-only-install:
+    # Regression guard: the backend must import with ONLY backend
+    # requirements installed (cryptography was once missing there and only
+    # worked because agent requirements happened to provide it).
+    name: Backend-only install + import
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.7"
+
+      - name: Install backend dependencies only
+        run: |
+          python -m pip install --disable-pip-version-check \
+            -c backend/constraints.txt \
+            -r backend/requirements.txt
+
+      - name: Import backend app (no agent requirements present)
+        env:
+          NIMBUSOPS_ENROLLMENT_MODE: bootstrap
+          NIMBUSOPS_TOKEN_PEPPER: ci-only-pepper-at-least-32-characters-long
+          NIMBUSOPS_DATABASE_URL: "sqlite:///./ci-backend-only.db"
+        run: |
+          python -c "from backend.app.main import app; print(app.title, app.version)"
+          python -c "import cryptography, starlette; print('cryptography', cryptography.__version__, 'starlette', starlette.__version__)"
 
   frontend-tests:
     name: Frontend unit tests
@@ -103,3 +137,67 @@ jobs:
 
       - name: Build production bundle
         run: npx vite build
+
+  dependency-audit:
+    # Supply-chain gate: known-vulnerability scan of the pinned Python set
+    # and the frontend lockfile. --audit-level=high keeps the job meaningful
+    # without going permanently red on low-severity dev-only advisories.
+    name: Dependency audit (pip-audit + npm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.7"
+
+      - name: Audit Python dependencies
+        run: |
+          python -m pip install --disable-pip-version-check pip-audit==2.9.0
+          pip-audit -r backend/requirements.txt -r agent/requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.15.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+
+  p0-tests:
+    # scripts/p0 Python tests (always_on) run on Linux CI. The shell tests
+    # in scripts/p0 require root on a disposable host and the .ps1 tests
+    # require Windows, so they stay manual runbook steps, not CI jobs.
+    name: P0 always-on Python tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.7"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            -c backend/constraints.txt \
+            -r backend/requirements.txt \
+            -r agent/requirements.txt
+
+      - name: Run P0 always-on tests
+        run: python -m pytest -q scripts/p0/always_on/tests

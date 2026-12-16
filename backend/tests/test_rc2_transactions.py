@@ -89,7 +89,7 @@ def test_concurrent_results_have_one_winner(client, online_host):
     def submit(status: str):
         resp = client.post(
             f"/api/v1/agents/commands/{op_id}/result",
-            json={"status": status, "result": {"container_state": "RUNNING"}},
+            json={"claim_generation": 1, "status": status, "result": {"container_state": "RUNNING"}},
             headers=auth_headers(host_id, token),
         )
         with lock:

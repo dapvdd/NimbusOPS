@@ -14,10 +14,10 @@ from fastapi.testclient import TestClient
 @pytest.fixture(autouse=True)
 def _clean_rate_limiter():
     """The limiter is process-global; clear it between tests."""
-    from backend.app.api.operators import _login_attempts
-    _login_attempts.clear()
+    from backend.app.core.ratelimit import login_limiter
+    login_limiter.clear()
     yield
-    _login_attempts.clear()
+    login_limiter.clear()
 
 
 def _seed_operator(client: TestClient) -> None:

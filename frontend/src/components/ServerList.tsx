@@ -18,19 +18,24 @@ export function ServerList() {
 
   useEffect(() => {
     let alive = true;
-    const load = () =>
+    let controller: AbortController | null = null;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
       api
-        .listHosts()
+        .listHosts({ signal: controller.signal })
         .then((data) => {
           if (alive) setReal(data?.hosts ?? []);
         })
         .catch(() => {
           // Sidebar list is supplementary; Servers page reports the failure.
         });
+    };
     load();
     const timer = window.setInterval(load, 30_000);
     return () => {
       alive = false;
+      controller?.abort();
       window.clearInterval(timer);
     };
   }, []);
@@ -58,7 +63,7 @@ export function ServerList() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filter…"
-          className="nimbus-control mt-2 w-full rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-400"
+          className="nimbus-control mt-2 w-full rounded-lg border border-border-strong bg-surface-1 px-2 py-1.5 text-xs text-ink-100 placeholder:text-ink-400"
         />
       </label>
       <ul className="mt-3 space-y-1">
@@ -80,12 +85,12 @@ export function ServerList() {
                     : item.status === "STALE"
                       ? "bg-signal-warn"
                       : item.status === "REVOKED"
-                        ? "bg-purple-500"
+                        ? "bg-signal-revoked"
                         : "bg-signal-bad"
                 }`}
               />
               <span className="truncate">{item.name}</span>
-              <span className="ml-auto shrink-0 rounded-full border border-sky-200 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-ink-400">
+              <span className="ml-auto shrink-0 rounded-full border border-border-subtle px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-ink-400">
                 {STATUS_META[item.status].label}
               </span>
             </Link>

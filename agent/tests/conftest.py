@@ -1,6 +1,11 @@
 """Shared fixtures for agent tests (no live server needed)."""
 
+import os
 import pathlib
+
+# Fake-runner deploy tests probe a closed loopback port; without this the
+# production 30s probe-retry deadline would stall every such test.
+os.environ.setdefault("NIMBUSOPS_AGENT_PROBE_DEADLINE_SECONDS", "0")
 
 import pytest
 

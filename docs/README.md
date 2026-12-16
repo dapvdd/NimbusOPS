@@ -4,8 +4,9 @@ Every file under `docs/` is listed here, grouped by how it should be read.
 **Active guides** describe how to run and operate the current code.
 **Historical reports** (acceptance, verification, audits) are evidence for a
 specific branch/commit/date — they are kept deliberately and are not
-current-status claims. Start with the
-[development guide](DEVELOPMENT.md) to run the stack, the
+current-status claims. Dated acceptance and rehearsal reports are historical records; use the latest release verdict for the current release decision.
+
+Start with the [development guide](DEVELOPMENT.md) to run the stack, the
 [architecture](ARCHITECTURE.md) to understand it, and the
 [repository README](../README.md) for the project overview.
 
@@ -122,6 +123,21 @@ Product requirements, implementation plans, design specs, and architecture decis
 - [ADR-5.5 — Supported OS and artifact compatibility matrix](superpowers/specs/adr/ADR-5.5-os-artifact-matrix.md) — `superpowers/specs/adr/ADR-5.5-os-artifact-matrix.md`
 - [ADR-5.6 — Disposable test targets and test authorization policy](superpowers/specs/adr/ADR-5.6-test-targets-and-authorization.md) — `superpowers/specs/adr/ADR-5.6-test-targets-and-authorization.md`
 - [ADR-5.7 — Disposition of design decisions 699883e and 49029a9](superpowers/specs/adr/ADR-5.7-candidate-commit-disposition.md) — `superpowers/specs/adr/ADR-5.7-candidate-commit-disposition.md`
+
+## Verification and release
+
+Current release decision and gate evidence. These records are authoritative for release status.
+
+- [RC2 final verdict](RC2_FINAL_VERDICT.md) — authoritative current release decision: **NOT GO**.
+- [RC2 release readiness](RC2_RELEASE_READINESS.md) — release gates and evidence.
+- [RC2 Docker runtime acceptance](RC2_DOCKER_RUNTIME_ACCEPTANCE.md) — live Docker gate.
+- [RC2 multi-host soak report](RC2_MULTIHOST_SOAK_REPORT.md) — multi-host reliability evidence.
+- [Soak and incident checklist](SOAK_AND_INCIDENT_CHECKLIST.md) — outstanding soak/incident-closure gates.
+- [Phase 1 verification](PHASE1_VERIFICATION.md) — host monitoring checks and limitations.
+- [Phase 2 verification](PHASE2_VERIFICATION.md) — deployment workflow and Docker test evidence.
+- [Phase 3A verification](PHASE3A_VERIFICATION.md) — phase 3A implementation evidence.
+- [Phase 3B verification](PHASE3B_VERIFICATION.md) — secure enrollment and operator authorization evidence.
+- [Dashboard readiness audit](DASHBOARD_READINESS_AUDIT.md) — frontend implementation audit.
 
 ## Historical acceptance archive
 

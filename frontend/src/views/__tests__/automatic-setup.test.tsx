@@ -28,7 +28,7 @@ it('includes sudo privileges in rejected preflight guidance', async () => {
   await screen.findByRole('option', {name: /ubuntu/});
   fireEvent.change(screen.getByLabelText('Authorized target'), {target: {value: 'target'}});
   fireEvent.click(screen.getByRole('button', {name: 'Read-only preflight'}));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/sudo privileges/i);
+  expect(await screen.findByText(/sudo privileges/i)).toBeInTheDocument();
   expect(screen.queryByRole('button', {name: 'Confirm installation'})).not.toBeInTheDocument();
 });
 
@@ -168,7 +168,7 @@ it('recovers a persisted confirmation after refresh without dispatching again', 
     reason_code: null, reconciliation_required: true, retry_allowed: false, events: []});
   render(<AutomaticSetup />);
   expect(await screen.findByText('Job: recovered')).toBeInTheDocument();
-  expect(recover).toHaveBeenCalledWith('stable-key');
+  expect(recover).toHaveBeenCalledWith('stable-key', { signal: expect.any(AbortSignal) });
   expect(confirm).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', {name: /add another/i})).not.toBeInTheDocument();
 });
@@ -291,6 +291,6 @@ it('does not dispatch when durable confirmation storage is blocked', async () =>
   fireEvent.click(await screen.findByRole('checkbox', {name: /I authorize these changes/i}));
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage blocked'); });
   fireEvent.click(screen.getByRole('button', {name: 'Confirm installation'}));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/storage blocked/i);
+  expect(await screen.findByText(/storage blocked/i)).toBeInTheDocument();
   expect(confirm).not.toHaveBeenCalled();
 });

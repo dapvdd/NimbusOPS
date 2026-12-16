@@ -5,7 +5,9 @@ Run locally (from backend/):
 """
 
 from contextlib import asynccontextmanager
+import json
 import logging
+import time
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,10 +18,25 @@ from .core.db import create_all, session_scope
 from .core.errors import install_error_handlers
 from .version import VERSION
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+class _JsonFormatter(logging.Formatter):
+    """Structured JSON logs: one object per line, no secrets by design
+    (callers log ids/statuses, never tokens or passwords)."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
+            "level": record.levelname,
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        if record.exc_info:
+            payload["exc"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False)
+
+
+_handler = logging.StreamHandler()
+_handler.setFormatter(_JsonFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[_handler], force=True)
 
 
 @asynccontextmanager
@@ -48,18 +65,148 @@ async def lifespan(_: FastAPI):
 
     async def _reconcile_loop() -> None:
         interval = max(30, min(300, get_settings().op_claim_timeout_seconds // 4))
+        passes = 0
         while True:
             await asyncio.sleep(interval)
             try:
                 reconcile_timed_out_ops()
             except Exception:  # noqa: BLE001 — reconciler must never kill the app
                 logging.getLogger("nimbusops.recovery").exception("reconcile pass failed")
+            passes += 1
+            # Retention pruning roughly hourly (never active rows).
+            if passes * interval >= 3600:
+                passes = 0
+                try:
+                    from .services.retention import prune_old_records
+
+                    with session_scope() as db:
+                        prune_old_records(db)
+                except Exception:  # noqa: BLE001
+                    logging.getLogger("nimbusops.retention").exception("prune pass failed")
 
     task = asyncio.create_task(_reconcile_loop())
     try:
         yield
     finally:
         task.cancel()
+
+
+class _BodyLimitMiddleware:
+    """Reject oversized request bodies with 413 before routing/parsing.
+
+    Counts actual streamed bytes (Content-Length alone is not trusted).
+    """
+
+    def __init__(self, app, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        declared = headers.get(b"content-length")
+        if declared is not None:
+            try:
+                if int(declared) > self.max_bytes:
+                    await self._reject(send)
+                    return
+            except ValueError:
+                pass
+        received = 0
+        too_large = False
+
+        async def counting_receive():
+            nonlocal received, too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body") or b"")
+                if received > self.max_bytes:
+                    too_large = True
+            return message
+
+        # Buffer the body so an oversized payload is rejected with 413
+        # instead of reaching a handler; bodies are capped, so this is
+        # bounded by max_bytes + one chunk.
+        body_parts: list[bytes] = []
+        while True:
+            message = await counting_receive()
+            if message.get("type") == "http.request":
+                body_parts.append(message.get("body") or b"")
+                if too_large:
+                    await self._reject(send)
+                    return
+                if not message.get("more_body"):
+                    break
+            else:
+                break
+        body = b"".join(body_parts)
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
+
+    async def _reject(self, send) -> None:
+        from .core.ratelimit import incr_metric
+
+        incr_metric("requests_body_too_large")
+        payload = json.dumps(
+            {"error": {"code": "PAYLOAD_TOO_LARGE", "message": "request body too large"}}
+        ).encode()
+        await send({
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode()),
+                (b"cache-control", b"no-store"),
+                (b"x-content-type-options", b"nosniff"),
+                (b"x-frame-options", b"DENY"),
+                (b"referrer-policy", b"no-referrer"),
+            ],
+        })
+        await send({"type": "http.response.body", "body": payload})
+
+
+class _RequestLogMiddleware:
+    """Structured request log + counters (method, scope path, status, ms).
+
+    Query strings and headers are never logged (no secret leakage).
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        from .core.ratelimit import incr_metric
+
+        start = time.monotonic()
+        status = 0
+
+        async def capturing_send(message):
+            nonlocal status
+            if message.get("type") == "http.response.start":
+                status = message.get("status", 0)
+            await send(message)
+
+        await self.app(scope, receive, capturing_send)
+        duration_ms = round((time.monotonic() - start) * 1000, 1)
+        incr_metric("http_requests_total")
+        incr_metric(f"http_responses_{status // 100}xx")
+        logging.getLogger("nimbusops.http").info(
+            "http_request method=%s path=%s status=%d duration_ms=%s",
+            scope.get("method"), scope.get("path"), status, duration_ms,
+        )
 
 
 def create_app() -> FastAPI:
@@ -69,11 +216,13 @@ def create_app() -> FastAPI:
     if "*" in raw_origins:
         raise RuntimeError("NIMBUSOPS_CORS_ORIGINS must not contain '*'; list explicit origins.")
 
+    # Docs/OpenAPI are anonymous surface: off by default, local-dev opt-in
+    # via NIMBUSOPS_DOCS_ENABLED=true.
     app = FastAPI(
         title="NimbusOps Control Server",
         version=VERSION,
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if settings.docs_enabled else None,
+        openapi_url="/api/openapi.json" if settings.docs_enabled else None,
         lifespan=lifespan,
     )
     app.include_router(provisioning.router)
@@ -100,6 +249,9 @@ def create_app() -> FastAPI:
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
         )
         return response
+
+    app.add_middleware(_BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)
+    app.add_middleware(_RequestLogMiddleware)
 
     install_error_handlers(app)
     app.include_router(public.router, dependencies=[Depends(operators.require_read)])

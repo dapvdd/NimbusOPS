@@ -108,7 +108,7 @@ export function RotateCredentialDialog({
               value={issued.token}
             />
 
-            <div className="rounded-lg border border-sky-300 bg-surface-3/70 p-3 text-xs text-ink-300 space-y-1">
+            <div className="rounded-lg border border-border-strong bg-surface-3/70 p-3 text-xs text-ink-300 space-y-1">
               <p data-testid="grace-deadline" className="font-medium text-ink-200">
                 Grace ends {formatTimestamp(issued.graceUntil)}: update the agent before then.
               </p>
@@ -232,10 +232,13 @@ export function ReenrollDialog({
     if (!isOpen || !issued || enrolledSuccess) return;
 
     let stopped = false;
+    let controller: AbortController | null = null;
     const interval = setInterval(async () => {
       if (document.visibilityState === "hidden" || stopped) return;
+      controller?.abort();
+      controller = new AbortController();
       try {
-        const current = await api.getHost(host.id);
+        const current = await api.getHost(host.id, { signal: controller.signal });
         if (stopped) return;
         const versionBumped = (current.credential_version ?? 0) > initialVersion.current;
         if (baselineSeen.current === undefined) {
@@ -261,6 +264,7 @@ export function ReenrollDialog({
 
     return () => {
       stopped = true;
+      controller?.abort();
       clearInterval(interval);
     };
   }, [isOpen, issued, enrolledSuccess, host.id, pollIntervalMs, onSuccessRef]);

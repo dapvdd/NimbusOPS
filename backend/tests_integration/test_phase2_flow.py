@@ -25,7 +25,9 @@ import pathlib
 import tempfile
 
 _tmpdir = tempfile.mkdtemp(prefix="nimbusops-p2int-")
-os.environ.setdefault("NIMBUSOPS_ENROLLMENT_TOKEN", "int-token-2")
+os.environ.setdefault("NIMBUSOPS_ENROLLMENT_MODE", "legacy")
+os.environ.setdefault("NIMBUSOPS_ENROLLMENT_TOKEN", "int-token-2-0123456789abcdefXYZ-99")
+os.environ.setdefault("NIMBUSOPS_TOKEN_PEPPER", "int-pepper-2-0123456789abcdefXYZ-9")
 os.environ.setdefault("NIMBUSOPS_DATABASE_URL", f"sqlite:///{pathlib.Path(_tmpdir) / 'p2.db'}")
 
 import uvicorn  # noqa: E402

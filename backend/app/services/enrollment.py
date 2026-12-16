@@ -60,26 +60,41 @@ def check_onboarding_ownership(db: Session, hostname: str, *, job_id: str | None
     # Acquire SQLite's writer reservation before reading ownership. All competing
     # confirmation/issue/consume paths use this same database transaction fence.
     db.execute(update(ProvisioningOwnership).where(false()).values(generation=ProvisioningOwnership.generation))
-    owners = db.scalars(select(ProvisioningOwnership).where(
-        ProvisioningOwnership.disposition.in_(("HELD", "RECONCILING")))).all()
-    for owner in owners:
-        job = db.get(ProvisioningJob, owner.owner_job_id)
-        host = db.get(Host, owner.host_id) if owner.host_id else None
+    # Targeted query (no load-all-jobs): owners whose host hostname matches
+    # OR whose job plan hostname matches (json_extract on the plan).
+    from sqlalchemy import func, or_
+
+    plan_hostname = func.lower(func.json_extract(ProvisioningJob.plan_json, "$.hostname"))
+    rows = db.execute(
+        select(ProvisioningOwnership, ProvisioningJob, Host)
+        .join(ProvisioningJob, ProvisioningOwnership.owner_job_id == ProvisioningJob.id)
+        .outerjoin(Host, ProvisioningOwnership.host_id == Host.id)
+        .where(
+            ProvisioningOwnership.disposition.in_(("HELD", "RECONCILING")),
+            or_(Host.hostname == hostname, plan_hostname == hostname),
+        )
+    ).all()
+    for owner, job, host in rows:
         plan = json.loads(job.plan_json) if job else {}
-        if (host and host.hostname == hostname) or normalize_hostname(plan.get("hostname", "")) == hostname:
-            worker_match = job is not None and job.id == job_id and owner.generation == generation
-            token_match = (job is not None and token_id is not None
-                           and plan.get("bootstrap_token_id") == token_id
-                           and plan.get("ownership_generation") == owner.generation)
-            if worker_match or token_match:
-                return owner
-            raise ApiError(409, ErrorCode.TARGET_ALREADY_MANAGED, "a provisioning job owns this hostname")
+        worker_match = job is not None and job.id == job_id and owner.generation == generation
+        token_match = (job is not None and token_id is not None
+                       and plan.get("bootstrap_token_id") == token_id
+                       and plan.get("ownership_generation") == owner.generation)
+        if worker_match or token_match:
+            return owner
+        raise ApiError(409, ErrorCode.TARGET_ALREADY_MANAGED, "a provisioning job owns this hostname")
     if job_id is not None:
         raise ApiError(409, ErrorCode.TARGET_ALREADY_MANAGED, "provisioning ownership changed")
     if token_id is not None:
-        for job in db.scalars(select(ProvisioningJob)).all():
-            if json.loads(job.plan_json).get("bootstrap_token_id") == token_id:
-                raise ApiError(409, ErrorCode.TARGET_ALREADY_MANAGED, "provisioning token lost ownership")
+        from sqlalchemy import func
+
+        owner_job = db.scalar(
+            select(ProvisioningJob.id).where(
+                func.json_extract(ProvisioningJob.plan_json, "$.bootstrap_token_id") == token_id
+            ).limit(1)
+        )
+        if owner_job is not None:
+            raise ApiError(409, ErrorCode.TARGET_ALREADY_MANAGED, "provisioning token lost ownership")
     return None
 
 
@@ -125,9 +140,12 @@ def issue_bootstrap_token(
     exist per hostname — expired active tokens are revoked first, and a
     concurrent duplicate maps to 409 BOOTSTRAP_TOKEN_ACTIVE.
     """
-    hostname = normalize_hostname(hostname)
-    if not (1 <= len(hostname) <= 255):
-        raise ApiError(422, ErrorCode.INTERNAL, "hostname must be 1-255 characters")
+    from ..schemas import validate_hostname
+
+    try:
+        hostname = validate_hostname(hostname)
+    except ValueError as exc:
+        raise ApiError(422, ErrorCode.INTERNAL, str(exc)) from exc
     if intent not in ("enroll", "reenroll"):
         raise ApiError(422, ErrorCode.INTERNAL, "intent must be 'enroll' or 'reenroll'")
 

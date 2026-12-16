@@ -65,7 +65,7 @@ def test_pinned_whoami_image_accepted_before_docker_run(monkeypatch):
 
     assert outcome["status"] == "SUCCEEDED"
     assert outcome["result"]["http_ok"] is True
-    assert ["docker", "pull", WHOAMI_IMAGE] in runner.calls
+    assert ["docker", "pull", "--platform", "linux/amd64", WHOAMI_IMAGE] in runner.calls
     assert next(argv for argv in runner.calls if argv[:2] == ["docker", "run"])[-1] == WHOAMI_IMAGE
 
 
@@ -114,7 +114,7 @@ def test_new_catalog_digest_accepted_before_docker_run(monkeypatch, key, image, 
 
     assert outcome["status"] == "SUCCEEDED"
     assert outcome["result"]["http_ok"] is True
-    assert ["docker", "pull", image] in runner.calls
+    assert ["docker", "pull", "--platform", "linux/amd64", image] in runner.calls
     assert next(argv for argv in runner.calls if argv[:2] == ["docker", "run"])[-1] == image
 
 

@@ -93,6 +93,7 @@ class EnrollmentAudit(Base):
     """Append-only audit of enrollment attempts (no tokens stored)."""
 
     __tablename__ = "enrollment_audit"
+    __table_args__ = (Index("ix_enrollment_audit_at", "at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -145,6 +146,9 @@ class DeploymentOperation(Base):
     __table_args__ = (
         Index("ix_ops_deployment_created", "deployment_id", "created_at"),
         Index("ix_ops_host_status", "host_id", "status"),
+        # Reconciler sweep + retention pruning.
+        Index("ix_ops_status_timeout", "status", "timeout_at"),
+        Index("ix_ops_status_completed", "status", "completed_at"),
         # RC2 F07: at most one nonterminal operation per deployment, enforced
         # by the database (not just a read-then-write check).
         Index(
@@ -196,6 +200,14 @@ class OperationEvent(Base):
 
 
 class BootstrapToken(Base):
+    __table_args__ = (
+        Index(
+            "ux_bootstrap_tokens_active_hostname",
+            "hostname",
+            unique=True,
+            sqlite_where=text("consumed_at IS NULL AND revoked_at IS NULL"),
+        ),
+    )
     """Single-use, short-lived enrollment token issued by an operator.
 
     The plaintext token is shown once in the operator UI and never stored;
@@ -243,6 +255,9 @@ class OperatorSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Idle-timeout bookkeeping; NULL on legacy rows = created_at is the
+    # last-activity baseline.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class HostEvent(Base):
@@ -279,6 +294,16 @@ class InventorySnapshot(Base):
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     containers_json: Mapped[str] = mapped_column(String(65535), nullable=False, default="[]")
+    # Honest truncation marker: True when the agent reported more containers
+    # than the backend stores (or flagged its own snapshot incomplete).
+    incomplete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reported_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Frontend completeness contract (see schemas.InventoryPayload):
+    # truncated/managed_only/total_containers travel with the snapshot so
+    # the UI can label partial, managed-only inventories honestly.
+    truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    managed_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    total_containers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 # ------------------------------------------------------------------ Sprint 5

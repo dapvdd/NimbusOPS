@@ -19,6 +19,7 @@ def _report(client, host_id, token, op_id, state="RUNNING"):
     resp = client.post(
         f"/api/v1/agents/commands/{op_id}/result",
         json={
+            "claim_generation": 1,
             "status": "SUCCEEDED",
             "result": {"container_state": state, "http_ok": state == "RUNNING"},
         },

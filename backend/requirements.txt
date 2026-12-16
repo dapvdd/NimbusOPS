@@ -1,13 +1,18 @@
 # NimbusOps control server — Python dependencies (pinned).
 # Install into a virtualenv: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
-fastapi==0.115.14
+# Direct dependencies plus the security-critical transitive pins (starlette)
+# are pinned exactly; see backend/constraints.txt for the full resolved set
+# used by CI (-c backend/constraints.txt). python-multipart is intentionally
+# absent: no endpoint accepts form data or uploads (verified by test).
+fastapi==0.133.1
+starlette==1.3.1
 uvicorn[standard]==0.34.0
 sqlalchemy==2.0.43
 pydantic==2.11.9
 pydantic-settings==2.10.1
-python-multipart==0.0.20
 argon2-cffi==25.1.0
+cryptography==50.0.1
 
 # Test dependencies
-pytest==8.4.2
+pytest==9.0.3
 httpx==0.28.1

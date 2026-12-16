@@ -7,13 +7,18 @@ file is written with restrictive permissions (0600 on POSIX).
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import logging
+import math
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -25,6 +30,82 @@ DEFAULT_SERVER_URL = "http://127.0.0.1:8000"
 DEFAULT_INTERVAL = 30.0
 MIN_INTERVAL = 5.0
 MAX_INTERVAL = 3600.0
+
+logger = logging.getLogger("nimbusops.agent.config")
+
+_HOSTNAME_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+
+
+def is_loopback_host(hostname: str) -> bool:
+    """True only for localhost / loopback IPs (never for DNS names that
+    merely resolve to loopback -- the agent must not trust DNS here)."""
+    host = (hostname or "").strip().lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def validate_server_url(server_url: str, *, allow_insecure_http: bool = False,
+                        ca_bundle: str | None = None) -> None:
+    """Fail closed on plaintext control-plane traffic.
+
+    Audit fix: plain HTTP to a non-loopback host used to be accepted
+    silently, exposing the agent token and every command/result. Now:
+    - https:// anywhere: OK.
+    - http:// loopback (127.0.0.0/8, ::1, localhost): OK (local stack).
+    - http:// non-loopback: rejected unless the operator explicitly opted
+      in (NIMBUSOPS_AGENT_ALLOW_INSECURE_HTTP=true / --allow-insecure-http),
+      which logs a loud warning. Dev/private-tunnel use only.
+    - ca_bundle + http:// is always rejected: a CA bundle with plaintext
+      HTTP was previously ignored silently, giving false confidence.
+    """
+    if not isinstance(server_url, str) or not server_url.strip():
+        raise ConfigError("server_url is required")
+    parsed = urllib.parse.urlparse(server_url.strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ConfigError(f"server_url must be http(s): {server_url!r}")
+    if not parsed.hostname:
+        raise ConfigError(f"server_url must include a host: {server_url!r}")
+    if parsed.username or parsed.password:
+        raise ConfigError("server_url must not embed credentials")
+    if parsed.fragment:
+        raise ConfigError("server_url must not include a fragment")
+    try:
+        _ = parsed.port  # raises ValueError for out-of-range/invalid ports
+    except ValueError as exc:
+        raise ConfigError(f"server_url has an invalid port: {server_url!r}") from exc
+    if parsed.scheme == "http":
+        if ca_bundle is not None:
+            raise ConfigError(
+                "ca_bundle requires an https:// server_url; refusing to "
+                "silently ignore TLS trust settings over plain HTTP"
+            )
+        if not is_loopback_host(parsed.hostname):
+            if not allow_insecure_http:
+                raise ConfigError(
+                    "refusing plain HTTP to non-loopback server_url "
+                    f"{server_url!r}: use https:// (or a secure tunnel), or "
+                    "explicitly opt in for development with "
+                    "NIMBUSOPS_AGENT_ALLOW_INSECURE_HTTP=true"
+                )
+            logger.warning(
+                "INSECURE: plain HTTP to non-loopback %s explicitly allowed "
+                "by operator opt-in; agent token and commands are exposed "
+                "on the network path -- development/private tunnel only",
+                server_url,
+            )
+            print(
+                "nimbusops-agent: WARNING: plain HTTP to non-loopback "
+                f"{server_url} explicitly allowed; credentials are exposed "
+                "on the network path (development only)",
+                file=sys.stderr,
+            )
 
 
 class ConfigError(ValueError):
@@ -50,18 +131,42 @@ class Config:
     environment: str | None = None
     hostname: str | None = None
     ca_bundle: str | None = None
+    # Explicit dev-only opt-in for plain HTTP to a non-loopback host.
+    # Default False: such URLs are rejected (see validate_server_url).
+    allow_insecure_http: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.allow_insecure_http, bool):
+            raise ConfigError("allow_insecure_http must be a boolean")
+        validate_server_url(
+            self.server_url,
+            allow_insecure_http=self.allow_insecure_http,
+            ca_bundle=self.ca_bundle,
+        )
+        self.server_url = self.server_url.strip().rstrip("/")
         if self.ca_bundle is not None:
             from .tls import custom_ca_context
             try:
                 custom_ca_context(self.ca_bundle)
             except ValueError as exc:
                 raise ConfigError(str(exc)) from exc
-        if not self.server_url:
-            raise ConfigError("server_url is required")
-        if not self.server_url.startswith(("http://", "https://")):
-            raise ConfigError(f"server_url must be http(s): {self.server_url!r}")
+        if self.hostname is not None:
+            if (
+                not isinstance(self.hostname, str)
+                or len(self.hostname) > 253
+                or not _HOSTNAME_RE.match(self.hostname)
+            ):
+                raise ConfigError(f"hostname is not a valid host name: {self.hostname!r}")
+        # state_file must name a file (not a directory / empty path); its
+        # parent, when it exists, must be a directory.
+        state_path = pathlib.Path(self.state_file)
+        if not str(state_path).strip() or str(state_path) in (".", ".."):
+            raise ConfigError("state_file must be a file path")
+        if state_path.exists() and state_path.is_dir():
+            raise ConfigError(f"state_file is a directory: {state_path}")
+        if state_path.parent.exists() and not state_path.parent.is_dir():
+            raise ConfigError(f"state_file parent is not a directory: {state_path.parent}")
+        self.state_file = state_path
         if self.enrollment_token and self.bootstrap_token:
             raise ConfigError(
                 "provide exactly one of enrollment_token or bootstrap_token"
@@ -78,9 +183,14 @@ class Config:
                     "enrollment_token or bootstrap_token is required when no stored identity exists "
                     "(never hardcode a default)"
                 )
-        if not (MIN_INTERVAL <= self.interval <= MAX_INTERVAL):
+        if (
+            isinstance(self.interval, bool)
+            or not isinstance(self.interval, (int, float))
+            or not math.isfinite(float(self.interval))
+            or not (MIN_INTERVAL <= float(self.interval) <= MAX_INTERVAL)
+        ):
             raise ConfigError(f"interval must be within [{MIN_INTERVAL}, {MAX_INTERVAL}] s")
-        self.state_file = pathlib.Path(self.state_file)
+        self.interval = float(self.interval)
 
     @property
     def enrollment_mode(self) -> str:

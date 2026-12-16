@@ -87,6 +87,7 @@ it('shows the target-facing origin and sends an explicit CA path', async () => {
   vi.spyOn(provisioning, 'setupContract').mockResolvedValue({
     provisioning_origin: 'https://127.0.0.1:28443',
     agent_artifact: 'agent.tar.gz', agent_sha256: 'a'.repeat(64),
+    approval_ttl_ms: 1_800_000,
     ssh: {authentication: 'SSH key', host_key_verification: 'pinned known_hosts',
       password_auth: false, keyboard_interactive: false, agent_forwarding: false},
     target_prerequisites: ['Non-interactive sudo for the pinned installer'],
@@ -152,4 +153,23 @@ it('offers the read-only target prep script in one-time target preparation', asy
   expect(link).toHaveAttribute('href', '/nimbusops-prep.sh');
   expect(link).toHaveAttribute('download', 'nimbusops-prep.sh');
   expect(screen.getByText(/chmod \+x nimbusops-prep\.sh && \.\/nimbusops-prep\.sh/)).toBeInTheDocument();
+});
+
+it('announces registration errors assertively and with a 4.5:1 contrast token (U1)', async () => {
+  const { provisioning } = await import('../../api/provisioning');
+  vi.spyOn(provisioning, 'profiles').mockResolvedValue({profiles: [{id: 'ubuntu', authentication: 'SSH key'}]});
+  vi.spyOn(provisioning, 'targets').mockResolvedValue({targets: []});
+  const register = vi.spyOn(provisioning, 'register').mockRejectedValue(
+    new ApiFailure('http', 'TARGET_EXISTS', 409, 'TARGET_EXISTS'));
+  render(<AutomaticSetup />);
+  await screen.findByLabelText('Hostname');
+  fireEvent.change(screen.getByLabelText('Hostname'), {target: {value: 'vm-audit'}});
+  fireEvent.change(screen.getByLabelText('IP address'), {target: {value: '192.0.2.10'}});
+  fireEvent.change(screen.getByLabelText('SSH user'), {target: {value: 'ubuntuserver'}});
+  fireEvent.change(screen.getByLabelText('Machine ID'), {target: {value: 'c'.repeat(32)}});
+  fireEvent.click(screen.getByRole('button', {name: 'Add server'}));
+  await waitFor(() => expect(register).toHaveBeenCalled());
+  const error = await screen.findByText(/failed/i);
+  expect(error).toHaveAttribute('role', 'alert');
+  expect(error.className).toContain('registration-error');
 });

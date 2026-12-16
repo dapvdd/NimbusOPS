@@ -1,152 +1,97 @@
-# NimbusOps Architecture
+# Architecture
 
-## Status and authority
-
-Phases 1–2 are **implemented** as described below (single-host monitoring +
-Docker deployment MVP). The original planned-architecture notes are
-preserved at the end of this document. The source PRD remains labeled
-draft/review required; this document records implemented reality for the
-implemented phases.
-
-## Implemented architecture (Phases 1–2)
+Status: `v1.0.0-rc2`, overall verdict **NOT GO** — multi-host soak, Ubuntu
+amd64 acceptance, and incident-closure evidence are still outstanding
+(`docs/SOAK_AND_INCIDENT_CHECKLIST.md`). Test counts are verified per domain
+by the coordinator at release time and are deliberately not claimed here.
 
 ```text
-Dashboard (React/Vite) --HTTP--> Control Server (FastAPI/SQLite) <--poll/result-- Host Agent (Python)
-                                       |                                             |
-                                       |                                        Docker CLI (constrained)
-                                       |                                             v
-                                     Browser                                   Managed containers
-                                                                             (nimbusops-* labels)
+Browser dashboard (React SPA, same origin)
+        |  /api/v1, HttpOnly cookie + CSRF (or Bearer)
+        v
+Control plane (FastAPI, single worker) ---- SQLite (WAL)
+        ^                                        ^
+        |  outbound HTTPS: enroll / heartbeat /  |  online backup API
+        |  telemetry / command poll / result     |  (scripts/backup_sqlite.py)
+Host agent (Python, per managed host)
+        |  constrained Docker CLI (managed labels only)
+        v
+Docker Engine -> approved template containers (loopback 18080-18084)
 ```
 
-- **Control server**: same FastAPI app serves `/api/v1/hosts*` (Phase 1),
-  `/api/v1/applications*`, `/api/v1/templates`, `/api/v1/operations/{id}`
-  (Phase 2, browser namespace), and `/api/v1/agents/*` including
-  `commands/poll` + `commands/{id}/result` (agent namespace, credentialed).
-  SQLite via SQLAlchemy; new Phase 2 tables: `deployment_templates` (seeded
-  catalog), `managed_deployments` (one row per host+template, stable id),
-  `deployment_operations` (durable op records with evidence), and
-  `operation_events` (append-only log).
-- **Command delivery**: outbound-only bounded polling. Agents POST
-  `commands/poll` with their credential; the backend atomically claims
-  QUEUED operations (QUEUED→RUNNING inside a single UPDATE ... WHERE
-  status='QUEUED'), so a command is delivered exactly once. Results are
-  posted back authenticated and are first-write-wins (idempotent).
-- **Agent**: adds `docker_exec.DockerExecutor` (constrained CLI invocation,
-  label-scoped) and `worker.CommandWorker` (bounded poll retries, in-process
-  executed-set dedup, typed outcome submission). The monitoring loop is
-  unchanged and independent: Docker problems never stop telemetry.
-- **Duplicate protection**: one managed deployment per (host, template);
-  a deploy request while an operation is in flight returns that same
-  operation (`deduplicated: true`); results are first-write-wins. The
-  backend, not any single agent process, is the dedup authority.
-- **Honesty rules** (unchanged from Phase 1, extended): container state is
-  agent-reported (`NOT_REPORTED`/null until then, never fabricated);
-  `SUCCEEDED` requires `docker ps` evidence (+ recorded HTTP probe);
-  indeterminable outcomes are `UNKNOWN`, never silently failed/succeeded.
+## Components
 
-## Planned architecture (Phase 0 source notes; superseded where Phase 2 decided)
+- **Frontend** (`frontend/`): React 18 + TypeScript + Vite 7 +
+  react-router 7, Vitest 4. Same-origin contract: it calls `/api/v1` on its
+  own origin with `credentials: same-origin`; a reverse proxy serves the SPA
+  and proxies the API under one origin. `npm audit` is clean at the time of
+  the audit integration.
+- **Backend** (`backend/`): FastAPI 0.133.1 / Starlette 1.3.1, SQLAlchemy,
+  SQLite (WAL, foreign keys on, busy timeout). Single worker by design:
+  rate limiters, the claim-timeout reconciler, and retention pruning are
+  in-process. On boot: `create_all()` + additive idempotent migrations +
+  approved-template seeding.
+- **Agent** (`agent/`, version `1.0.0rc2`): psutil telemetry, heartbeat with
+  managed-only Docker inventory, command polling with a durable journal,
+  and a hardened executor (digest-pinned images, `--platform linux/amd64`,
+  loopback-only publish, resource ceilings, label verification before any
+  mutation, HTTP probe with degraded reporting). Plain HTTP to a
+  non-loopback control plane is rejected without explicit opt-in.
+- **Provisioning** (`backend/app/provisioning/`): SSH automatic setup with
+  pinned host keys, SHA-256-verified agent bundle
+  (`frontend/public/releases/nimbusops-agent-1.0.0rc2-debian1-linux-amd64.tar.gz`),
+  bootstrap token via stdin/tmpfs, phased install evidence.
 
-## Components and responsibility flow
+## Approved templates
 
-```text
-Dashboard -> Control Server -> Host Agent -> Docker Engine
-```
+Exactly five digest-pinned templates, each published on a loopback host port:
 
-| Component | Planned responsibility | Boundary |
-| --- | --- | --- |
-| Dashboard | Metrics, managed inventory, approved actions, operation feedback | Browser API only; no Docker access or credentials for agents |
-| Control Server | Authenticate, validate, coordinate typed operations, store state/results | Modular monolith; separate browser and agent API namespaces |
-| Host Agent | Heartbeat, actual telemetry, managed inventory, approved Compose execution | Runs on managed Ubuntu host; initiates server connection |
-| Docker Engine | Execute approved application containers | Local socket only; no exposed Docker TCP API |
+| Key | Name | Host port |
+|---|---|---|
+| `nginx-demo` | Nginx Web Server | 18080 |
+| `traefik-whoami` | Traefik Whoami | 18081 |
+| `caddy-web` | Caddy Web Server | 18082 |
+| `apache-httpd` | Apache HTTP Server | 18083 |
+| `http-echo` | HTTP Echo Service | 18084 |
 
-The responsibility arrow is not a transport design. Agent-to-server communication
-is outbound and authenticated. The command delivery mechanism (for example polling
-or a persistent outbound connection) is not yet chosen. Operation results and
-telemetry flow back to the server; the dashboard reads server state.
+## Key flows
 
-## Technology and state
+1. **Enrollment**: operator issues a single-use bootstrap token for an exact
+   hostname → agent enrolls (rate-limited endpoint) → identity persisted
+   (0600) → heartbeat/telemetry loop. Legacy shared-token enrollment is
+   opt-in only; `disabled` refuses all enrollment.
+2. **Reads**: operator session cookie (HttpOnly + CSRF for mutations) or
+   Bearer token; `require_read` gates every GET/HEAD except
+   `/api/v1/health` and `/api/v1/ready`. Sessions idle-expire in 30 min.
+3. **Deploy/lifecycle**: ADMIN creates an operation (deduplicated per
+   deployment; one in-flight op enforced by a unique index) → agent claims
+   it with a fencing generation → executor pulls the pinned
+   `linux/amd64` image, runs with hardening, probes HTTP → result recorded
+   (SUCCEEDED / FAILED / UNKNOWN; SUCCEEDED + `degraded=true` when the probe
+   never saw 200). Stale results cannot overwrite terminal evidence.
+4. **Inventory**: each heartbeat may carry a managed-only snapshot with
+   `incomplete`/`truncated`/`managed_only`/`total_containers`; storage is
+   bounded (managed first) and truncation is marked, never hidden.
+5. **Backup/restore**: online backup API snapshots with integrity check +
+   retention; restore removes stale `-wal`/`-shm` sidecars before swapping
+   the file (`docs/BACKUP_RESTORE.md`).
 
-PRD direction: React/Vite frontend and FastAPI control server, with Docker
-Engine/Compose on Ubuntu. SQLite may serve v0.1; PostgreSQL is deferred until
-concurrency/multi-host requirements justify it. Agent language and all dependency
-versions are pending.
+## Deployment shapes
 
-PRD section 15 identifies hosts, latest metrics, approved templates, operations,
-operation events, and agent credentials. It calls for UUID identifiers, UTC times,
-explicit operation status, bounded metric retention, and no plaintext secret
-storage. No database schema or migration is defined by this foundation.
+- **Docker/compose** (new): hardened backend image (multi-stage
+  `python:3.13-slim`, non-root, read-only FS, healthcheck, no docker.sock)
+  published on `127.0.0.1:8000` only, behind a TLS reverse proxy that also
+  serves the built SPA. See `Dockerfile`, `docker-compose.yml`.
+- **systemd examples** (`deploy/examples/`): inert parameterized units for
+  API, web (Caddy), telemetry agent, and executor agent. Not yet validated
+  with `systemd-analyze verify` on Linux — manual token/syntax audit only.
+- **Local development**: `docs/DEVELOPMENT.md`.
 
-## Communication and operation boundaries
+## Honest status
 
-1. The operator requests an approved action through the dashboard.
-2. The server authenticates the caller, validates host/template/permission, and
-   records a typed operation. No free-form shell command is accepted.
-3. The agent obtains commands through its authenticated outbound connection and
-   applies only allowlisted Compose projects, images, ports, and mounts.
-4. Docker state and application HTTP response provide deployment evidence.
-5. The server exposes operation identity, timestamps, stage, and sanitized results.
-
-PRD operation states are `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, and `UNKNOWN`.
-A timeout alone does not prove deployment failure. Duplicate requests require
-checks before repeated execution. Exact delivery, retry, and reconciliation
-contracts remain pending. Automatic stateful rollback is outside v0.1.
-
-## Local-first topology
-
-```text
-Developer machine / isolated lab
-  Browser -> Control Server + local development storage
-                       ^
-                       | authenticated outbound agent connection
-  One isolated Ubuntu VM
-    Host Agent -> local Docker socket -> approved Nginx demo (Phase 2)
-```
-
-Control-server placement is not yet decided: the developer machine or a separate
-isolated lab machine can host it. Public cloud is not a prerequisite. No service,
-port mapping, credentials, or VM is provisioned in Phase 0.
-
-## Security assumptions and required controls
-
-- The browser is untrusted; server-side authorization and validation apply to
-  every mutation. Demos accessed by others require authentication.
-- Each agent needs a unique, revocable credential that is never logged.
-- Crossing networks requires HTTPS/WSS or a secure private tunnel. The choice of
-  Tailscale versus end-to-end TLS remains open; neither is configured here.
-- Access to a Docker socket grants powerful host capabilities; a local socket
-  is not itself a least-privilege sandbox. Restrict operations through allowlists,
-  forbid privileged containers and host-root mounts, and use an isolated VM.
-- Only managed demo resources may be mutated. Negative tests must prove that
-  unrelated containers are unaffected and unauthorized templates are rejected.
-- Missing heartbeats and stale telemetry must remain visible, not appear healthy.
-- Production DavidLab is outside authorized mutation scope. Future use requires
-  explicit approval and a rollback plan.
-
-These are design requirements, not claims of implemented security controls.
-
-## Future hybrid topology
-
-One control server will coordinate at least one private host and one public-cloud
-VM using the same authenticated outbound agent protocol. Hosts may be in different
-networks; Docker remains local to each host. Provider selection, access, budget,
-and lecturer expectations must be confirmed first. A simulated fallback must be
-labeled as such and cannot demonstrate real private-public acceptance.
-
-Automatic cloud VM provisioning, Kubernetes, HA, and autoscaling are outside the
-initial product. Backup and advanced RBAC follow core workflow validation.
-
-## Decisions still pending
-
-- Group/lecturer PRD approval, team ownership, schedule, and evaluation evidence.
-- Control-server placement, host sizing, agent language, and dependency versions.
-- Browser authentication/session method and agent enrollment/revocation process.
-- Command delivery transport, retry limits, duplicate detection, and reconciliation.
-- Metric units, sampling interval, stale/offline thresholds, and retention limits.
-- Approved Nginx image/template revision, project namespace, ports, and mounts.
-- Exact API schemas/errors and persistence details; no endpoint contract is finalized.
-- Whether and when SQLite needs migration to PostgreSQL.
-- Secure cross-network connectivity, provider/budget, and permitted cloud fallback.
-
-Resolve decisions needed for each phase before implementing that phase; do not
-turn these open questions into speculative Phase 0 code.
+Implemented and unit/integration-tested: auth, enrollment, telemetry,
+inventory, lifecycle operations, provisioning, backup tooling, CI gates
+(tests, build, dependency audit, p0 Python tests). Not yet evidenced:
+≥60-minute multi-host soak, Ubuntu 24.04 amd64 host acceptance, systemd
+unit validation on Linux, incident closure. The release verdict stays
+NOT GO until those gates produce recorded evidence.

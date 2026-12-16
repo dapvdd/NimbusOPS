@@ -26,19 +26,11 @@ def test_release_pins_and_sources_match():
             assert bundle.extractfile(
                 f"nimbusops_agent/{source.name}"
             ).read() == source.read_bytes().replace(b"\r\n", b"\n")
-    old = (
-        root
-        / "frontend/public/releases/nimbusops-agent-1.0.0rc2-dualmode1-ubuntu24.04-amd64.tar.gz"
-    )
-    assert (
-        hashlib.sha256(old.read_bytes()).hexdigest()
-        == "8f0a715761aff04920201409c95d648450329d68acb1e41a616c5e131637d7d9"
-    )
-    previous = (
-        root
-        / "frontend/public/releases/nimbusops-agent-1.0.0rc2-dualmode2-ubuntu24.04-amd64.tar.gz"
-    )
-    assert (
-        hashlib.sha256(previous.read_bytes()).hexdigest()
-        == "cf2bced62d522473af86dd623458835711957dec25d8ab8c0aac501616a3f2c1"
-    )
+    # Audit cleanup: superseded historical tarballs (dualmode1/2, audit3/4
+    # and older) are no longer published unauthenticated from
+    # frontend/public. Only the active pinned release remains, and this
+    # assertion locks that cleanup so old bundles cannot silently return.
+    releases = root / "frontend/public/releases"
+    assert sorted(path.name for path in releases.glob("*.tar.gz")) == [
+        AGENT_RELEASE
+    ]

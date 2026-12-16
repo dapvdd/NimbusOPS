@@ -9,7 +9,7 @@
  * nothing needs attention.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiFailure } from "../api/client";
 import type {
@@ -73,16 +73,22 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
 
+  const loadController = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const signal = controller.signal;
     setLoading(true);
     setError(null);
 
     const [hostsResult, tokensResult, opsResult, healthResult] = await Promise.allSettled([
-      api.listHosts(),
-      api.listBootstrapTokens({ limit: 50 }),
-      api.listOperations({ limit: 5 }),
-      api.health(),
+      api.listHosts({ signal }),
+      api.listBootstrapTokens({ limit: 50 }, { signal }),
+      api.listOperations({ limit: 5 }, { signal }),
+      api.health({ signal }),
     ]);
+    if (signal.aborted) return;
 
     if (hostsResult.status === "fulfilled") {
       setHosts(hostsResult.value);
@@ -115,7 +121,10 @@ export default function Overview() {
   useEffect(() => {
     load();
     const id = window.setInterval(load, 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      loadController.current?.abort();
+    };
   }, [load]);
 
   const hostList = useMemo(() => hosts?.hosts ?? [], [hosts]);
@@ -262,7 +271,7 @@ export default function Overview() {
         </p>
       </div>
 
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-sky-300 bg-surface-3/80 px-4 py-3 text-sm shadow-sm" data-testid="fleet-summary">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-border-strong bg-surface-3/80 px-4 py-3 text-sm shadow-sm" data-testid="fleet-summary">
         <span className="font-mono font-semibold text-ink-100" data-testid="count-registered">{hostList.length}</span> registered
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-emerald-700" data-testid="count-online">{counts.online}</span> online
@@ -271,7 +280,7 @@ export default function Overview() {
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-red-700" data-testid="count-offline">{counts.offline}</span> offline
         <span aria-hidden="true" className="text-ink-400">·</span>
-        <span className="font-mono font-semibold text-purple-600" data-testid="count-revoked">{counts.revoked}</span> revoked
+        <span className="font-mono font-semibold text-purple-700" data-testid="count-revoked">{counts.revoked}</span> revoked
         <span aria-hidden="true" className="text-ink-400">·</span>
         <span className="font-mono font-semibold text-sky-800" data-testid="count-awaiting" title={awaiting === null ? "token list unavailable" : undefined}>{awaiting === null ? "—" : awaiting}</span> awaiting
         {awaiting === null && <span className="text-[11px] text-ink-400">(token list unavailable)</span>}
@@ -308,7 +317,7 @@ export default function Overview() {
         </div>
 
         {attention.length === 0 ? (
-          <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 text-sm text-ink-400 shadow-sm">
+          <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 text-sm text-ink-400 shadow-sm">
             Nothing needs attention right now.
           </div>
         ) : (
@@ -349,10 +358,10 @@ export default function Overview() {
             detail="Enroll a host agent to see telemetry here. See docs/DEVELOPMENT.md for the enrollment command."
           />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-sky-300 bg-surface-3/80 shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-border-strong bg-surface-3/80 shadow-sm">
             <table className="w-full min-w-[840px] text-sm" data-testid="fleet-table">
               <thead>
-                <tr className="border-b border-sky-300 text-left text-[11px] uppercase tracking-wider text-ink-400">
+                <tr className="border-b border-border-strong text-left text-[11px] uppercase tracking-wider text-ink-400">
                   <th className="px-4 py-2 font-medium">Host</th>
                   <th className="px-4 py-2 font-medium">Status</th>
                   <th className="px-4 py-2 font-medium">Heartbeat age</th>
@@ -375,7 +384,7 @@ export default function Overview() {
       <section
         data-testid="recent-operations"
         aria-labelledby="recent-operations-title"
-        className="space-y-3 rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+        className="space-y-3 rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm"
       >
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="recent-operations-title" className="nimbus-heading text-sm font-semibold uppercase tracking-wider text-ink-300">
@@ -437,7 +446,7 @@ function FleetRow({ host }: { host: Host }) {
   const heartbeatAge = ageSeconds(host.last_seen_at);
 
   return (
-    <tr className="border-b border-sky-300 last:border-0 align-top" data-testid="fleet-row">
+    <tr className="border-b border-border-strong last:border-0 align-top" data-testid="fleet-row">
       <td className="px-4 py-3">
         <Link to={`/servers/${host.id}`} className="font-medium text-ink-100 hover:text-sky-800">
           {host.hostname}
@@ -452,7 +461,7 @@ function FleetRow({ host }: { host: Host }) {
       </td>
       <td className="px-4 py-3 text-xs">
         {status === "REVOKED" ? (
-          <span className="text-purple-600">Credential revoked: re-enroll required</span>
+          <span className="text-purple-700">Credential revoked: re-enroll required</span>
         ) : status === "STALE" ? (
           <span className="text-amber-800">
             Telemetry is stale{age !== null ? ` · last seen ${formatAge(age)}` : ""}

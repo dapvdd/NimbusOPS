@@ -24,9 +24,12 @@ def test_config_rejects_bad_scheme():
         Config(server_url="ftp://example", enrollment_token="t")
 
 
-def test_config_rejects_empty_enrollment_token():
+def test_config_rejects_empty_enrollment_token(tmp_path):
+    # Explicit state_file: the default ~/.nimbusops/agent.json exists on any
+    # machine where the agent has enrolled, which legitimately allows an
+    # empty token and made this test fail there.
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="")
+        Config(server_url="https://x", enrollment_token="", state_file=tmp_path / "nope.json")
 
 
 def test_config_allows_empty_token_when_identity_file_exists(tmp_path):
@@ -36,21 +39,21 @@ def test_config_allows_empty_token_when_identity_file_exists(tmp_path):
     file already exists."""
     state_file = tmp_path / "agent.json"
     save_identity(state_file, Identity(host_id="h1", agent_token="stored-tok"))
-    cfg = Config(server_url="http://x", enrollment_token="", state_file=state_file)
+    cfg = Config(server_url="https://x", enrollment_token="", state_file=state_file)
     assert cfg.enrollment_token == ""
 
 
 def test_config_rejects_empty_token_when_no_identity_file(tmp_path):
     """Fresh enroll (no identity file) still requires the enrollment token."""
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="", state_file=tmp_path / "nope.json")
+        Config(server_url="https://x", enrollment_token="", state_file=tmp_path / "nope.json")
 
 
 def test_config_rejects_interval_out_of_range():
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="t", interval=1.0)
+        Config(server_url="https://x", enrollment_token="t", interval=1.0)
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="t", interval=99999.0)
+        Config(server_url="https://x", enrollment_token="t", interval=99999.0)
 
 
 def test_config_accepts_valid():
@@ -90,7 +93,7 @@ def test_delete_identity(tmp_path):
 
 def test_config_accepts_bootstrap_token_for_fresh_enrollment(tmp_path):
     cfg = Config(
-        server_url="http://x",
+        server_url="https://x",
         enrollment_token="",
         bootstrap_token="bootstrap-secret",
         state_file=tmp_path / "absent.json",
@@ -102,7 +105,7 @@ def test_config_accepts_bootstrap_token_for_fresh_enrollment(tmp_path):
 def test_config_rejects_both_enrollment_credentials(tmp_path):
     with pytest.raises(ConfigError):
         Config(
-            server_url="http://x",
+            server_url="https://x",
             enrollment_token="legacy",
             bootstrap_token="bootstrap",
             state_file=tmp_path / "absent.json",
@@ -111,7 +114,7 @@ def test_config_rejects_both_enrollment_credentials(tmp_path):
 
 def test_config_requires_a_credential_when_no_identity(tmp_path):
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="", state_file=tmp_path / "absent.json")
+        Config(server_url="https://x", enrollment_token="", state_file=tmp_path / "absent.json")
 
 
 # ------------------------------------------------ RC2 F14 atomic identity file
@@ -172,7 +175,7 @@ def test_save_identity_does_not_write_token_to_a_shared_temp_name(tmp_path):
 
 def test_config_accepts_valid_environment(tmp_path):
     """Explicit NIMBUSOPS_AGENT_ENVIRONMENT value lands on Config.environment."""
-    cfg = Config(server_url="http://x", enrollment_token="t", environment="PUBLIC-CLOUD",
+    cfg = Config(server_url="https://x", enrollment_token="t", environment="PUBLIC-CLOUD",
                  state_file=tmp_path / "a.json")
     assert cfg.environment == "PUBLIC-CLOUD"
 
@@ -180,11 +183,11 @@ def test_config_accepts_valid_environment(tmp_path):
 def test_config_rejects_invalid_environment(tmp_path):
     """Unknown environment value is a ConfigError (never silently forwarded)."""
     with pytest.raises(ConfigError):
-        Config(server_url="http://x", enrollment_token="t", environment="MARS",
+        Config(server_url="https://x", enrollment_token="t", environment="MARS",
                state_file=tmp_path / "a.json")
 
 
 def test_config_environment_defaults_to_none(tmp_path):
     """Without the operator setting, environment stays None (field omitted)."""
-    cfg = Config(server_url="http://x", enrollment_token="t", state_file=tmp_path / "a.json")
+    cfg = Config(server_url="https://x", enrollment_token="t", state_file=tmp_path / "a.json")
     assert cfg.environment is None

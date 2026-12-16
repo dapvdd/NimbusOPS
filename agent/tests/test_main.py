@@ -10,7 +10,7 @@ from nimbusops_agent.config import Config, Identity
 from nimbusops_agent.main import ensure_enrolled, run
 
 
-def _cfg(tmp_path, server="http://test", interval=30.0):
+def _cfg(tmp_path, server="https://test", interval=30.0):
     return Config(server_url=server, enrollment_token="tok-enroll", interval=interval, state_file=tmp_path / "a.json")
 
 
@@ -18,7 +18,7 @@ def _sender_factory(responder, calls):
     from nimbusops_agent.client import Sender
 
     def factory(**kw):
-        s = Sender(server_url=kw.get("server_url", "http://test"), host_id=kw.get("host_id", ""), agent_token=kw.get("agent_token", ""), sleep_fn=lambda _: None)
+        s = Sender(server_url=kw.get("server_url", "https://test"), host_id=kw.get("host_id", ""), agent_token=kw.get("agent_token", ""), sleep_fn=lambda _: None)
         s._client = httpx.Client(transport=httpx.MockTransport(responder), timeout=5.0)
         calls.append(kw)
         return s
@@ -77,7 +77,7 @@ def test_dashboard_hostname_overrides_socket_hostname(tmp_path, monkeypatch):
 
     monkeypatch.setattr(agent_main, "Sender", _sender_factory(handler, []))
     monkeypatch.setattr(agent_main.socket, "gethostname", lambda: "ubuntu-short")
-    cfg = Config(server_url="http://test", enrollment_token="", bootstrap_token="disposable",
+    cfg = Config(server_url="https://test", enrollment_token="", bootstrap_token="disposable",
                  hostname="demo.example.org", state_file=tmp_path / "identity.json")
     identity, created = ensure_enrolled(cfg)
     assert created and identity.host_id == "h-demo"
@@ -103,7 +103,7 @@ def test_main_returns_exit2_on_config_error(monkeypatch, tmp_path):
     try/except around the second __post_init__ call)."""
     import os
 
-    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "http://x")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "https://x")
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "")
     monkeypatch.setenv("NIMBUSOPS_AGENT_STATE_FILE", str(tmp_path / "absent.json"))
     # No identity file at that path: token-less startup must fail cleanly.
@@ -120,7 +120,7 @@ def test_main_accepts_tokenless_restart_with_stored_identity(monkeypatch, tmp_pa
     from nimbusops_agent.config import save_identity
 
     save_identity(cfg_state, Identity(host_id="h1", agent_token="tok"))
-    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "http://x")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "https://x")
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "")
     monkeypatch.setenv("NIMBUSOPS_AGENT_STATE_FILE", str(cfg_state))
 
@@ -139,6 +139,8 @@ def test_run_graceful_stop_after_one_cycle(tmp_path, monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/heartbeat"):
             return httpx.Response(200, json={})
+        if request.url.path.endswith("/commands/poll"):
+            return httpx.Response(200, json={"commands": []})
         telem_posts.append(json.loads(request.content))
         return httpx.Response(200, json={"retained": True})
 
@@ -173,7 +175,7 @@ def test_once_exits_without_waiting_for_next_cycle(tmp_path, monkeypatch, http_s
 
     monkeypatch.setattr(agent_main, "Sender", _sender_factory(handler, []))
     monkeypatch.setattr(agent_main, "install_signal_handlers", lambda: None)
-    cfg = Config(server_url="http://test", state_file=tmp_path / "once.json",
+    cfg = Config(server_url="https://test", state_file=tmp_path / "once.json",
                  enrollment_token="test", once=True, telemetry_only=True)
     _seed_identity(cfg)
 
@@ -199,7 +201,7 @@ def test_ensure_enrolled_uses_bootstrap_token(tmp_path, monkeypatch):
 
     monkeypatch.setattr(agent_main, "Sender", _sender_factory(handler, calls))
     cfg = Config(
-        server_url="http://test",
+        server_url="https://test",
         enrollment_token="",
         bootstrap_token="boot-secret",
         state_file=tmp_path / "a.json",
@@ -235,7 +237,7 @@ def test_ensure_enrolled_sends_environment_when_set(tmp_path, monkeypatch):
 
     monkeypatch.setattr(agent_main, "Sender", _sender_factory(handler, []))
     cfg = Config(
-        server_url="http://test",
+        server_url="https://test",
         enrollment_token="tok",
         environment="PUBLIC-CLOUD",
         state_file=tmp_path / "a.json",
@@ -254,7 +256,7 @@ def test_ensure_enrolled_omits_environment_when_unset(tmp_path, monkeypatch):
         return httpx.Response(200, json={"host_id": "h-noenv", "agent_token": "agent-tok"})
 
     monkeypatch.setattr(agent_main, "Sender", _sender_factory(handler, []))
-    cfg = Config(server_url="http://test", enrollment_token="tok", state_file=tmp_path / "a.json")
+    cfg = Config(server_url="https://test", enrollment_token="tok", state_file=tmp_path / "a.json")
     identity, created = ensure_enrolled(cfg)
     assert created is True
     assert bodies and "environment" not in bodies[0]
@@ -268,7 +270,7 @@ def test_main_reads_environment_from_env_var(monkeypatch, tmp_path):
 
     state = tmp_path / "agent.json"
     save_identity(state, Identity(host_id="h1", agent_token="tok"))
-    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "http://x")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "https://x")
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "")
     monkeypatch.setenv("NIMBUSOPS_AGENT_STATE_FILE", str(state))
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENVIRONMENT", "PUBLIC-CLOUD")
@@ -292,7 +294,7 @@ def test_main_rejects_invalid_environment_env_var(monkeypatch, tmp_path):
 
     state = tmp_path / "agent.json"
     save_identity(state, Identity(host_id="h1", agent_token="tok"))
-    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "http://x")
+    monkeypatch.setenv("NIMBUSOPS_AGENT_SERVER_URL", "https://x")
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "")
     monkeypatch.setenv("NIMBUSOPS_AGENT_STATE_FILE", str(state))
     monkeypatch.setenv("NIMBUSOPS_AGENT_ENVIRONMENT", "MARS")

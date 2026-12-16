@@ -34,8 +34,8 @@ export const STATUS_META: Record<ExtendedStatus, StatusMeta> = {
   },
   REVOKED: {
     label: "Revoked",
-    dot: "bg-purple-500",
-    text: "text-purple-600",
+    dot: "bg-signal-revoked",
+    text: "text-purple-700",
     bg: "bg-purple-50 border-purple-200",
     icon: "⊘",
   },

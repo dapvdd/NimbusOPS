@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
+import os
 import platform
 from datetime import datetime, timezone
 
 import psutil
 
 from . import __version__
+
+
+def disk_path() -> str:
+    """Filesystem whose usage represents the host's real disk pressure.
+
+    On macOS, "/" is the sealed, read-only system volume: its usage stays
+    near the OS size (~12 GiB) no matter how full the disk is, so an agent
+    reporting disk_usage("/") shows a nearly empty disk on a Mac that is
+    actually 85% full. User data lives on the Data volume, which shares the
+    APFS container (same total/free) with truthful used bytes. Linux hosts
+    keep reporting "/" exactly as before.
+    """
+    if platform.system() == "Darwin" and os.path.isdir("/System/Volumes/Data"):
+        return "/System/Volumes/Data"
+    return "/"
 
 
 def collect_telemetry() -> dict:
@@ -20,7 +36,7 @@ def collect_telemetry() -> dict:
     """
     cpu_percent = psutil.cpu_percent(interval=0.2)
     vm = psutil.virtual_memory()
-    du = psutil.disk_usage("/")
+    du = psutil.disk_usage(disk_path())
     boot = datetime.fromtimestamp(psutil.boot_time(), tz=timezone.utc)
     now = datetime.now(timezone.utc)
 

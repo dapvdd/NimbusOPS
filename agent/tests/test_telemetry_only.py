@@ -32,7 +32,7 @@ def test_run_telemetry_only_no_executor_or_worker(monkeypatch, tmp_path, reject)
     from nimbusops_agent import docker_exec
     from nimbusops_agent.client import AuthError
 
-    cfg = Config(server_url="http://test", enrollment_token="test",
+    cfg = Config(server_url="https://test", enrollment_token="test",
                  state_file=tmp_path / "agent.json", telemetry_only=True)
     monkeypatch.setattr(main, "install_signal_handlers", lambda: None)
     monkeypatch.setattr(main, "ensure_enrolled", lambda _: (Identity("h", "t"), False))
@@ -62,8 +62,9 @@ def test_run_telemetry_only_no_executor_or_worker(monkeypatch, tmp_path, reject)
 @pytest.mark.parametrize("flag", [False, True])
 def test_cli_telemetry_only_opt_in(monkeypatch, tmp_path, flag):
     monkeypatch.delenv("NIMBUSOPS_AGENT_BOOTSTRAP_TOKEN", raising=False)
+    monkeypatch.setenv("NIMBUSOPS_AGENT_ENROLLMENT_TOKEN", "test")
     captured = []
     monkeypatch.setattr(main, "run", lambda cfg: captured.append(cfg) or 0)
-    args = ["--enrollment-token", "test", "--state-file", str(tmp_path / "a.json")]
+    args = ["--state-file", str(tmp_path / "a.json")]
     assert main.main(args + (["--telemetry-only"] if flag else [])) == 0
     assert captured[0].telemetry_only is flag

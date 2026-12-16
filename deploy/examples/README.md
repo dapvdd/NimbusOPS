@@ -1,4 +1,4 @@
-# Deployment examples (inert)
+﻿# Deployment examples (inert)
 
 These are reviewed, parameterized patterns adapted from the RC2 demo
 deployment (`demo/multihost-rc2` @ `f931003`, `deploy/demo-multihost`). They
@@ -56,14 +56,26 @@ never replaced silently, and a telemetry-only unit that cannot see Docker.
   only for an explicitly loopback HTTP preview.
 - **Origins are exact.** Never use `*`; `NIMBUSOPS_BROWSER_ORIGINS` gates
   cookie-authenticated mutations and must match the UI origin.
-- **Keep `backend.env` at mode `0600`** and back up the SQLite database before
-  upgrades. No schema migration is required by the auth feature.
+- **Keep `backend.env` at mode `0600`** and back up the SQLite database
+  before upgrades (`scripts/backup_sqlite.py`, `docs/BACKUP_RESTORE.md`).
+  Migrations are additive and run on boot.
+- **Agent URL must be HTTPS** (or loopback HTTP): the agent rejects plain
+  HTTP to non-loopback control planes without the explicit dev opt-in
+  `NIMBUSOPS_AGENT_ALLOW_INSECURE_HTTP=true`.
 
 ## Verification status
 
-These files have not been installed or exercised on a Linux host in this
-session. Treat service startup, sandbox behavior, and multi-host enrollment as
-unverified until an approved infrastructure test records evidence.
+These files have not been installed or exercised on a Linux host, and
+`systemd-analyze verify` has not been run against them (no Linux/systemd
+host was available in the audit-integration environment; installing one
+was out of scope). What was done: a manual audit that every `@TOKEN@` used
+in the units/env/Caddy examples appears in the substitution table above,
+unit directives are syntactically consistent, and env names match
+`docs/ENV_REFERENCE.md` (bootstrap enrollment default, mandatory pepper,
+exact origins, Secure cookie). Treat service startup, sandbox behavior,
+and multi-host enrollment as unverified until Gate B/C of
+`docs/SOAK_AND_INCIDENT_CHECKLIST.md` records evidence. For a container
+deployment instead, see the root `Dockerfile`/`docker-compose.yml`.
 
 ## See also
 

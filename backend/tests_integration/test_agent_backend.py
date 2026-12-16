@@ -12,8 +12,10 @@ import tempfile
 
 import pytest
 
-os.environ["NIMBUSOPS_ENROLLMENT_TOKEN"] = "int-enroll-token"
-os.environ["NIMBUSOPS_DATABASE_URL"] = f"sqlite:///{pathlib.Path(tempfile.mkdtemp(prefix='nops-int-')) / 'int.db'}"
+os.environ.setdefault("NIMBUSOPS_ENROLLMENT_MODE", "legacy")
+os.environ.setdefault("NIMBUSOPS_ENROLLMENT_TOKEN", "int-enroll-token-0123456789abcdefXYZ")
+os.environ.setdefault("NIMBUSOPS_TOKEN_PEPPER", "int-pepper-0123456789abcdefXYZ-4567")
+os.environ.setdefault("NIMBUSOPS_DATABASE_URL", f"sqlite:///{pathlib.Path(tempfile.mkdtemp(prefix='nops-int-')) / 'int.db'}")
 
 import httpx  # noqa: E402
 

@@ -21,12 +21,19 @@ TEMPLATE = {
 def _run_argv(host_port: int = 18080) -> list[str]:
     calls: list[list[str]] = []
 
+    created = {"done": False}
+
     def runner(argv: list[str], timeout: float) -> tuple[int, str, str]:
         calls.append(list(argv))
         if argv[:2] == ["docker", "version"]:
             return 0, "27.0.0", ""
         if argv[:2] == ["docker", "inspect"]:
-            return 1, "", "Error: No such object: " + argv[-1]
+            if not created["done"]:
+                return 1, "", "Error: No such object: " + argv[-1]
+            return 0, 'abc123containerid\t{"nimbusops.managed":"true","nimbusops.deployment":"dep-1"}\trunning\tfalse', ""
+        if argv[:2] == ["docker", "run"]:
+            created["done"] = True
+            return 0, "abc123containerid", ""
         if argv[:2] == ["docker", "ps"]:
             return 0, "Up 2 seconds", ""
         return 0, "", ""
@@ -63,6 +70,11 @@ def test_deploy_run_argv_restart_policy_and_no_escape_hatches():
     """No restart daemon, privileged mode, host network, or host mounts."""
     argv = _run_argv()
     assert "--restart" in argv and argv[argv.index("--restart") + 1] == "no"
+    # Hardening: cap-drop ALL, no-new-privileges, bounded logs, platform.
+    assert "--cap-drop=ALL" in argv
+    assert "--security-opt" in argv and argv[argv.index("--security-opt") + 1] == "no-new-privileges"
+    assert "max-size=10m" in argv and "max-file=3" in argv
+    assert "--platform" in argv and argv[argv.index("--platform") + 1] == "linux/amd64"
     assert not any(a.startswith("--privileged") for a in argv)
     assert "--network" not in argv and "--net" not in argv
     assert "-v" not in argv and "--mount" not in argv

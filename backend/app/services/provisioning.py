@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import logging
+import os
 import time
 from dataclasses import asdict
 from typing import cast
@@ -23,6 +25,53 @@ from ..models.provisioning import (
     ProvisioningValidation,
 )
 from ..provisioning.ssh import Target
+
+logger = logging.getLogger("nimbusops.provisioning")
+
+# F4: Add Server approval plan TTL. Previously hardcoded at 300_000 ms
+# (5 minutes), too short for a self-service operator to review facts and
+# confirm. Default is now 30 minutes; NIMBUSOPS_APPROVAL_TTL_MS overrides it.
+# Out-of-range or unparseable values fall back to the default with a warning
+# instead of crashing startup. Bounds keep the approval window honest:
+# one minute is the shortest reviewable window, one hour the longest an
+# unconsumed plan may stay valid. The approval hash/dedup mechanism itself
+# is unchanged.
+APPROVAL_TTL_MIN_MS = 60_000
+APPROVAL_TTL_MAX_MS = 3_600_000
+APPROVAL_TTL_DEFAULT_MS = 1_800_000
+
+
+def approval_ttl_ms() -> int:
+    """Active approval-plan TTL in milliseconds (env-configurable, validated)."""
+    raw = os.environ.get("NIMBUSOPS_APPROVAL_TTL_MS")
+    if raw is None:
+        return APPROVAL_TTL_DEFAULT_MS
+    if raw.strip() == "":
+        logger.warning(
+            "NIMBUSOPS_APPROVAL_TTL_MS is set but empty; using the default %d ms",
+            APPROVAL_TTL_DEFAULT_MS,
+        )
+        return APPROVAL_TTL_DEFAULT_MS
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        logger.warning(
+            "NIMBUSOPS_APPROVAL_TTL_MS=%r is not an integer; using the default %d ms",
+            raw,
+            APPROVAL_TTL_DEFAULT_MS,
+        )
+        return APPROVAL_TTL_DEFAULT_MS
+    if not (APPROVAL_TTL_MIN_MS <= value <= APPROVAL_TTL_MAX_MS):
+        logger.warning(
+            "NIMBUSOPS_APPROVAL_TTL_MS=%d outside the sane range [%d, %d]; "
+            "using the default %d ms",
+            value,
+            APPROVAL_TTL_MIN_MS,
+            APPROVAL_TTL_MAX_MS,
+            APPROVAL_TTL_DEFAULT_MS,
+        )
+        return APPROVAL_TTL_DEFAULT_MS
+    return value
 
 
 def now_ms() -> int:
@@ -84,7 +133,7 @@ def save_plan(
         mapping_revision=0,
         observed_identity_hash=hashlib.sha256(target.machine_id.encode()).hexdigest(),
         created_at=now_ms(),
-        expires_at=now_ms() + 300_000,
+        expires_at=now_ms() + approval_ttl_ms(),
     )
     db.add(plan)
     db.commit()

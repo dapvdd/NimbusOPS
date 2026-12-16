@@ -5,15 +5,15 @@ export interface InstallCommands {
 }
 
 /** Immutable demo release; update only together with rebuilt artifact and digest. */
-export const AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-p0-templates-ubuntu24.04-amd64.tar.gz";
-export const AGENT_SHA256 = "60c17f5a329cf88ace39b0d74ac26861b13d1803a8149bdd1e2f4843579df885";
+export const AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-debian1-linux-amd64.tar.gz";
+export const AGENT_SHA256 = "7a62c9c7be4412577940406c1c729fd4e6b29c3a2901abac41c100b6d903c6c4";
 
 export function verifiedInstallCommand(origin: string, hostname: string, reenroll = false, caBundle?: string): string {
   if (caBundle !== undefined && (!/^\/[a-zA-Z0-9_./-]+$/.test(caBundle) || caBundle.split("/").includes(".."))) {
     throw new Error("Invalid absolute CA bundle path");
   }
   const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
-  return `# Ubuntu 24.04 amd64 only. Token is prompted privately by the installer.
+  return `# Ubuntu 24.04, Debian 12, or Debian 13 amd64 only. Token is prompted privately by the installer.
 # Requires the reviewed release to be published at this exact URL.
 (
   set -eu

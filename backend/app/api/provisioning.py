@@ -25,6 +25,7 @@ from ..provisioning.registration import (
 from ..provisioning.runner import pin_status
 from ..provisioning.transport import prepare_transport
 from ..services.provisioning import (
+    approval_ttl_ms,
     confirm_plan,
     confirmation_hash,
     recover_confirmation,
@@ -155,6 +156,9 @@ def setup_contract(op: Annotated[Operator, Depends(admin)]) -> dict[str, Any]:
         "provisioning_origin": os.environ.get("NIMBUSOPS_PROVISIONING_ORIGIN", ""),
         "agent_artifact": AGENT_RELEASE,
         "agent_sha256": AGENT_SHA256,
+        # F4: the approval window an operator can actually rely on when
+        # reviewing facts before confirming (env-configurable, default 30 min).
+        "approval_ttl_ms": approval_ttl_ms(),
         "ssh": {
             "authentication": "SSH key",
             "host_key_verification": "pinned in controller known_hosts (StrictHostKeyChecking=yes)",
@@ -163,7 +167,7 @@ def setup_contract(op: Annotated[Operator, Depends(admin)]) -> dict[str, Any]:
             "agent_forwarding": False,
         },
         "target_prerequisites": [
-            "Ubuntu 24.04 amd64 with systemd and a 32-hex machine-id",
+            "Ubuntu 24.04, Debian 12 or Debian 13 amd64 with systemd and a 32-hex machine-id",
             "Dedicated SSH user, key installed by the operator, host key pinned in known_hosts",
             "Non-interactive sudo for the pinned installer; never a broad passwordless grant added by the product",
             "Provisioning origin reachable from the target over HTTPS with a trusted CA",

@@ -23,7 +23,7 @@ def test_heartbeat_token_for_other_host_rejected(client, enrolled_host):
     # Enroll a second host; try first host's token against second host id.
     r2 = client.post(
         "/api/v1/agents/enroll",
-        json={"hostname": "other-host", "enrollment_token": "test-enroll-token"},
+        json={"hostname": "other-host", "enrollment_token": "test-enroll-token-0123456789abcdefXYZ"},
     )
     other_id = r2.json()["host_id"]
     resp = client.post(

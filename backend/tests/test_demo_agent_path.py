@@ -23,7 +23,7 @@ def test_real_agent_telemetry_and_stable_id_after_remove_readd(client, db_sessio
     monkeypatch.setattr(main.socket, "gethostname", lambda: "different-short-name")
     issued = _issue(client, admin, hostname)
     assert issued.status_code == 201
-    cfg = Config(server_url="http://testserver", enrollment_token="", bootstrap_token=issued.json()["token"], hostname=hostname, state_file=tmp_path / "agent.json", telemetry_only=True)
+    cfg = Config(server_url="http://testserver", enrollment_token="", bootstrap_token=issued.json()["token"], hostname=hostname, state_file=tmp_path / "agent.json", telemetry_only=True, allow_insecure_http=True)  # ASGI test transport only
     identity, created = ensure_enrolled(cfg)
     assert created
     assert load_identity(cfg.state_file).host_id == identity.host_id

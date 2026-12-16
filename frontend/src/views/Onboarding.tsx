@@ -59,6 +59,7 @@ export function ManualOnboarding() {
   const [polling, setPolling] = useState(false);
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const verificationInFlight = useRef(false);
+  const verificationController = useRef<AbortController | null>(null);
 
   // Clear in-memory token on unmount for security
   useEffect(() => {
@@ -71,11 +72,13 @@ export function ManualOnboarding() {
   const checkStatus = useCallback(async (isCurrent: () => boolean = () => true) => {
       if (!tokenData || verificationInFlight.current) return;
       verificationInFlight.current = true;
+      const controller = new AbortController();
+      verificationController.current = controller;
       try {
         setPolling(true);
         const [tokenRes, hostRes] = await Promise.all([
-          api.listBootstrapTokens({ limit: 50 }),
-          api.listHosts(),
+          api.listBootstrapTokens({ limit: 50 }, { signal: controller.signal }),
+          api.listHosts({ signal: controller.signal }),
         ]);
         if (!isCurrent()) return;
 
@@ -113,6 +116,7 @@ export function ManualOnboarding() {
 
     return () => {
       mounted = false;
+      verificationController.current?.abort();
       clearInterval(timer);
     };
   }, [step, tokenData, checkStatus]);
@@ -232,14 +236,14 @@ export function ManualOnboarding() {
           <span>/</span>
           <span className="text-ink-100">Enroll server</span>
         </div>
-        <h1 className="nimbus-title text-2xl font-semibold text-ink-50">Enroll New Server</h1>
+        <h2 className="nimbus-title text-2xl font-semibold text-ink-50">Enroll New Server</h2>
         <p className="text-sm text-ink-300">
           Set up a persistent NimbusOps agent on physical or virtual Linux infrastructure.
         </p>
       </header>
 
       {/* Wizard Progress Bar */}
-      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-sky-300 pb-4 text-xs font-medium">
+      <nav aria-label="Wizard Steps" className="flex items-center justify-between border-b border-border-strong pb-4 text-xs font-medium">
         {[
           { key: "host", label: "1. Host" },
           { key: "mode", label: "2. Mode" },
@@ -306,13 +310,13 @@ export function ManualOnboarding() {
                   setFleetCheckError(null);
                 }}
                 placeholder="e.g. edge-router-01"
-                className="nimbus-control w-full rounded-lg border border-sky-300 bg-surface-1 px-3 py-2 text-sm text-ink-100 focus:border-sky-400 focus:outline-none"
+                className="nimbus-control w-full rounded-lg border border-border-strong bg-surface-1 px-3 py-2 text-sm text-ink-100 focus:border-sky-400 focus:outline-none"
                 autoFocus
               />
             </Field>
 
             <Field id="ca-bundle" label="Private CA bundle path (optional)" hint="Target-local, root-controlled PEM file. Leave empty for default public CA trust. Supported by the verified telemetry-only installer.">
-              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="nimbus-control w-full rounded-lg border border-sky-300 bg-surface-1 px-3 py-2 text-sm text-ink-100" />
+              <input id="ca-bundle" type="text" value={caBundle} pattern="/[a-zA-Z0-9_./-]+" onChange={(e) => { setCaBundle(e.target.value); if (e.target.value) setMode("telemetry-only"); }} className="nimbus-control w-full rounded-lg border border-border-strong bg-surface-1 px-3 py-2 text-sm text-ink-100" />
             </Field>
             {!validCaBundle && <InlineAlert variant="bad" title="Invalid CA path">Use an absolute path without spaces, shell characters or parent traversal.</InlineAlert>}
 
@@ -380,10 +384,10 @@ export function ManualOnboarding() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label
-              className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
+              className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors focus-within:ring-2 focus-within:ring-sky-700 ${
                 mode === "telemetry-only"
                   ? "border-sky-500 bg-sky-50 shadow-sm"
-                  : "border-sky-300 bg-surface-1 hover:border-sky-300"
+                  : "border-border-strong bg-surface-1 hover:border-sky-500"
               }`}
             >
               <div className="space-y-2">
@@ -408,10 +412,10 @@ export function ManualOnboarding() {
             </label>
 
             <label
-              className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors ${
+              className={`flex cursor-pointer flex-col justify-between rounded-lg border p-4 transition-colors focus-within:ring-2 focus-within:ring-sky-700 ${
                 mode === "executor"
                   ? "border-sky-500 bg-sky-50 shadow-sm"
-                  : "border-sky-300 bg-surface-1 hover:border-sky-300"
+                  : "border-border-strong bg-surface-1 hover:border-sky-500"
               }`}
             >
               <div className="space-y-2">
@@ -542,6 +546,7 @@ export function ManualOnboarding() {
                 Step B: Start Agent Service
               </h3>
               <Tabs
+                ariaLabel="Start agent service options"
                 defaultTab="systemd"
                 tabs={[
                   {
@@ -620,7 +625,7 @@ export function ManualOnboarding() {
             </InlineAlert>
           )}
 
-          <div className="rounded-xl border border-sky-300 bg-surface-3/80 p-4 space-y-3">
+          <div className="rounded-xl border border-border-strong bg-surface-3/80 p-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-200">1. Bootstrap token issued</span>
               <span className="text-emerald-600 font-semibold">Done</span>

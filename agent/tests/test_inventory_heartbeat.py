@@ -23,7 +23,7 @@ def _sender_capture(captured: list[dict]):
             return httpx.Response(200, json={})
         return httpx.Response(200, json={"retained": True})
 
-    s = Sender(server_url="http://test", host_id="h1", agent_token="tok",
+    s = Sender(server_url="https://test", host_id="h1", agent_token="tok",
                sleep_fn=lambda _: None)
     s._client = httpx.Client(transport=httpx.MockTransport(handler), timeout=5.0)
     return s

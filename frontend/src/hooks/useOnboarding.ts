@@ -23,17 +23,22 @@ export function useOnboarding({
   const [error, setError] = useState<ApiFailure | Error | null>(null);
 
   const inFlightRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
   const poll = useCallback(async () => {
     if (inFlightRef.current || !enabled) return;
     inFlightRef.current = true;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const signal = controller.signal;
 
     try {
       const [tokenRes, hostRes] = await Promise.all([
-        api.listBootstrapTokens({ limit: 50 }),
-        api.listHosts(),
+        api.listBootstrapTokens({ limit: 50 }, { signal }),
+        api.listHosts({ signal }),
       ]);
+      if (signal.aborted) return;
 
       if (!mountedRef.current) return;
 
@@ -59,7 +64,7 @@ export function useOnboarding({
       }
       setError(null);
     } catch (err) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !(err instanceof ApiFailure && err.code === "REQUEST_ABORTED")) {
         setError(err instanceof Error ? err : new Error(String(err)));
       }
     } finally {
@@ -89,6 +94,7 @@ export function useOnboarding({
 
     return () => {
       mountedRef.current = false;
+      controllerRef.current?.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

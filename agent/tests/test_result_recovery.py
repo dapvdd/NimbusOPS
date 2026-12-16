@@ -180,12 +180,20 @@ def test_file_outcome_store_survives_new_instance(tmp_path):
 
 
 @pytest.mark.parametrize("content", ["{broken", "[]", '{"op-1": {"unexpected": true}}'])
-def test_corrupt_outcome_journal_fails_closed(tmp_path, content):
+def test_corrupt_outcome_journal_is_quarantined(tmp_path, content):
+    """Audit fix: corrupt journal is quarantined and a fresh journal starts,
+    so telemetry keeps running instead of the agent dying at startup."""
     path = tmp_path / "pending_results.json"
     path.write_text(content, encoding="utf-8")
-    with pytest.raises(RuntimeError, match="OUTCOME_JOURNAL_UNREADABLE"):
-        FileOutcomeStore(path)
-    assert path.read_text(encoding="utf-8") == content
+    store = FileOutcomeStore(path)
+    assert store.pending() == {}
+    assert store.healthy is True
+    assert store.quarantined_path is not None
+    assert ".corrupt-" in store.quarantined_path.name
+    assert store.quarantined_path.read_text(encoding="utf-8") == content
+    # Fresh journal is writable and durable.
+    store.put("op-new", {"status": "SUCCEEDED"})
+    assert FileOutcomeStore(path).pending()["op-new"]["status"] == "SUCCEEDED"
 
 
 def test_unreadable_outcome_journal_fails_closed(tmp_path, monkeypatch):
@@ -230,7 +238,7 @@ def test_http_200_rejected_result_keeps_journal_until_accepted(tmp_path):
             )
         raise AssertionError(request.url.path)
 
-    sender = Sender("http://test", "host-1", "tok", max_retries=1, sleep_fn=lambda _: None)
+    sender = Sender("https://test", "host-1", "tok", max_retries=1, sleep_fn=lambda _: None)
     sender._client = httpx.Client(transport=httpx.MockTransport(handler))
     sender.docker_enabled = True
     ex = NoopExecutor()

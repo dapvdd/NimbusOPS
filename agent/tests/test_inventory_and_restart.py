@@ -30,20 +30,23 @@ def test_inventory_parses_containers():
     )
     fx = DockerExecutor(runner=make_runner({
         ("docker", "version", "--format", "{{.Server.Version}}"): (0, "27.0", ""),
-        ("docker", "ps", "--all", "--format",
-         "{{json .}}"): (0, ps_out, ""),
+        ("docker", "ps", "--all", "--filter", "label=nimbusops.managed=true",
+         "--format", "{{json .}}"): (0, ps_out, ""),
     }))
     result = fx.execute({"op_type": "INVENTORY"})
     assert result["status"] == "SUCCEEDED"
     items = result["result"]["containers"]
-    assert len(items) == 2
+    # Managed-only: the unmanaged container is never reported, even if the
+    # daemon returned it despite the label filter.
+    assert len(items) == 1
     first = items[0]
     assert first["id"] == "abc123"
     assert first["names"] == "nimbusops-nginx-demo-x"
     assert first["state"] == "running"
     assert first["managed"] is True
     assert first["deployment_id"] == "d1"
-    assert items[1]["managed"] is False
+    assert result["result"]["incomplete"] is False
+    assert result["result"]["filtered_unmanaged_count"] == 1
     assert "observed_at" in result["result"]
 
 
@@ -127,25 +130,19 @@ def _would_run(name: str) -> bool:
     return result.get("status") == "SUCCEEDED" and False or result.get("status") == "SUCCEEDED"
 
 
-def test_container_name_stays_single_argv_element():
-    """Even a hostile-but-prefixed name must arrive at docker as ONE argv
-    element (subprocess shell=False proof by construction)."""
+def test_hostile_container_name_rejected_before_any_docker_call():
+    """Strict name pattern: injection-shaped names never reach Docker argv."""
     captured: list[list[str]] = []
 
     def runner(argv: list[str], timeout: float) -> tuple[int, str, str]:
         captured.append(argv)
-        if argv[:2] == ["docker", "version"]:
-            return 0, "27.0", ""
-        if argv[:2] == ["docker", "inspect"]:
-            return 0, '{"nimbusops.managed":"true","nimbusops.deployment":"d1"}', ""
-        if argv[:2] == ["docker", "restart"]:
-            return 0, "", ""
-        return 0, "Up 1 second", ""
+        return 0, "27.0", ""
 
     fx = DockerExecutor(runner=runner)
-    name = "nimbusops-x; rm -rf /"
-    fx.execute({"op_type": "RESTART", "deployment_id": "d1",
-                "template": {"container_name": name}})
-    restart_calls = [a for a in captured if a[:2] == ["docker", "restart"]]
-    assert restart_calls, "restart should have been invoked (prefix ok)"
-    assert restart_calls[0][2] == name  # one element, unmodified
+    for name in ("nimbusops-x; rm -rf /", "nimbusops-$(whoami)", "nimbusops-a b",
+                 "nimbusops--privileged", "nimbusops-x && curl evil", "nimbusops-"):
+        result = fx.execute({"op_type": "RESTART", "deployment_id": "d1",
+                             "template": {"container_name": name}})
+        assert result["status"] == "FAILED", name
+        assert result["error_code"] == "UNAPPROVED_OPERATION", name
+    assert captured == [], "no docker invocation for invalid names"

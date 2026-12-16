@@ -17,8 +17,21 @@ def test_security_headers_on_health(client):
     assert r.headers["Referrer-Policy"] == "no-referrer"
 
 
-def test_security_headers_on_docs(client):
-    r = client.get("/api/docs")
+def test_docs_disabled_by_default(client):
+    """Docs/OpenAPI are anonymous surface: off unless explicitly enabled."""
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 404
+
+
+def test_security_headers_on_docs_when_enabled(client, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.app.core.config import get_settings
+    from backend.app.main import create_app
+
+    monkeypatch.setattr(get_settings(), "docs_enabled", True)
+    with TestClient(create_app()) as c:
+        r = c.get("/api/docs")
     assert r.status_code == 200
     assert r.headers["X-Content-Type-Options"] == "nosniff"
     assert r.headers["X-Frame-Options"] == "DENY"

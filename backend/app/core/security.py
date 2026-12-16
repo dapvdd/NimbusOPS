@@ -31,8 +31,8 @@ def hash_token(token: str) -> str:
 
     Not a password KDF: agent tokens are 256-bit random values, so a fast
     keyed hash is appropriate and keeps per-request verification cheap.
-    The pepper (NIMBUSOPS_TOKEN_PEPPER) is optional; default derives from
-    the enrollment token if one is set.
+    The pepper (NIMBUSOPS_TOKEN_PEPPER) is required in bootstrap mode
+    (config-validated); legacy mode falls back to the enrollment token.
     """
     settings = get_settings()
     pepper = settings.token_pepper or settings.enrollment_token
@@ -85,3 +85,17 @@ def hash_session_token(token: str) -> str:
     """Session/bootstrap tokens: same keyed-hash scheme as agent tokens
     (256-bit random values, fast keyed hash is appropriate)."""
     return hash_token(token)
+
+
+# Precomputed Argon2 hash of a random throwaway value. Verifying against it
+# for unknown usernames keeps login timing indistinguishable from a wrong
+# password for a real user (no username-enumeration timing oracle).
+_DUMMY_PASSWORD_HASH = _password_hasher.hash("nimbusops-dummy-" + secrets.token_urlsafe(16))
+
+
+def verify_dummy_password(password: str) -> None:
+    """Burn the same KDF work as a real verification; result discarded."""
+    try:
+        _password_hasher.verify(_DUMMY_PASSWORD_HASH, password)
+    except (VerificationError, InvalidHashError):
+        pass

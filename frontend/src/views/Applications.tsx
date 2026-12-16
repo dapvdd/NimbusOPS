@@ -6,7 +6,7 @@
  * application stopped, application running, unknown result.
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiFailure } from "../api/client";
 import { useAdmin, useSession } from '../auth/Session';
 import type {
@@ -16,7 +16,10 @@ import type {
   TemplateListResponse,
 } from "../api/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel } from "../components/StatePanels";
+import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { formatTimestamp } from "../lib/format";
+import { safeHttpUrl } from "../lib/safeUrl";
 
 const TERMINAL: Operation["status"][] = ["SUCCEEDED", "FAILED", "UNKNOWN"];
 
@@ -55,6 +58,14 @@ function updateAdmission(key: string, patch: Partial<Admission>, persist = false
   }
   admissions.set(key, record);
   admissionListeners.forEach(notify => notify());
+}
+// Logout/session-expiry drops the in-memory admission mirror as well as
+// sessionStorage, so operation references never cross operators.
+if (typeof window !== "undefined") {
+  window.addEventListener("nimbusops:session-cleared", () => {
+    admissions.clear();
+    admissionListeners.forEach(notify => notify());
+  });
 }
 function subscribeAdmissions(notify: () => void) {
   admissionListeners.add(notify);
@@ -108,10 +119,11 @@ function useAdmittedOperation(scope: string, onTerminal: () => void, observeOnly
     if (!id || !storageKey || observeOnly) return;
     let alive = true;
     let timer: number | undefined;
+    const controller = new AbortController();
     const check = async () => {
       setChecking(true);
       try {
-        const next = await api.getOperation(id);
+        const next = await api.getOperation(id, { signal: controller.signal });
         if (!alive) return;
         updateAdmission(storageKey, { operation: next });
         setError(null);
@@ -120,7 +132,7 @@ function useAdmittedOperation(scope: string, onTerminal: () => void, observeOnly
           return;
         }
       } catch (err) {
-        if (!alive) return;
+        if (!alive || (err instanceof ApiFailure && err.code === "REQUEST_ABORTED")) return;
         setError(err instanceof ApiFailure ? err.message : "Operation lookup failed");
       } finally {
         if (alive) setChecking(false);
@@ -130,6 +142,7 @@ function useAdmittedOperation(scope: string, onTerminal: () => void, observeOnly
     void check();
     return () => {
       alive = false;
+      controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [id, storageKey, revision, onTerminal, observeOnly]);
@@ -152,6 +165,30 @@ function AdmissionNotice({ tracking }: { tracking: ReturnType<typeof useAdmitted
         {tracking.checking ? "Checking operation…" : "Recheck operation (read-only)"}
       </button>
     </div>
+  );
+}
+
+/** Agent/API-supplied URL: only http(s) becomes a link; anything else is inert text. */
+function SafeExternalUrl({ value, className, onBlockedClick }: { value: unknown; className?: string; onBlockedClick?: () => void }) {
+  const safe = safeHttpUrl(value);
+  if (!safe) {
+    return (
+      <span className={className} title="Blocked: unsupported or unsafe URL scheme">
+        {typeof value === "string" && value ? value : "—"}
+        {typeof value === "string" && value ? " (blocked: unsupported URL scheme)" : ""}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={safe}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+      onClick={onBlockedClick ? (e) => { e.preventDefault(); onBlockedClick(); } : undefined}
+    >
+      {safe}
+    </a>
   );
 }
 
@@ -213,6 +250,11 @@ function AppStateBadge({ app }: { app: ManagedApp }) {
         )}
       </span>
       {typeof app.http_status === "number" && <span className="text-ink-300">HTTP status: {app.http_status}</span>}
+      {(app.degraded || app.last_operation?.degraded || app.last_operation?.result?.degraded === true) && (
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800" role="status">
+          Degraded — HTTP probe never returned 200
+        </span>
+      )}
     </div>
   );
 }
@@ -221,6 +263,7 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
   const admin = useAdmin();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const tracking = useAdmittedOperation(`lifecycle:${app.deployment_id}`, onAction);
   const deploymentTracking = useAdmittedOperation(`deploy:${app.host_id}:${app.template_key}`, onAction, true);
   const op = app.last_operation;
@@ -246,8 +289,24 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
     }
   };
 
+  const removeApp = async () => {
+    if (!admin || busy || tracking.unresolved || inFlight || !tracking.begin()) return;
+    setBusy("remove");
+    setError(null);
+    try {
+      const response = await api.removeApp(app.deployment_id);
+      tracking.admit(response.operation_id);
+      setConfirmingRemove(false);
+    } catch (err) {
+      tracking.reject();
+      setError(err instanceof ApiFailure ? err.message : "Remove request failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
-    <div className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm" data-testid="app-row">
+    <div className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm" data-testid="app-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="nimbus-tag">{app.container_name}</p>
@@ -259,22 +318,20 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-ink-400">Probe URL:</span>
-        <a
-          href={app.probe_url}
-          target="_blank"
-          rel="noreferrer"
+        <span className="text-ink-400">Access URL:</span>
+        <SafeExternalUrl
+          value={app.app_url}
           className="font-mono text-sky-800 hover:underline"
-          onClick={(e) => {
-            // Only offer a link when the app is actually reported running.
-            if (app.container_state !== "RUNNING" || app.http_ok === false) {
-              e.preventDefault();
-              setError("Application is not reported running; URL may not respond.");
-            }
-          }}
-        >
-          {app.probe_url}
-        </a>
+          onBlockedClick={app.container_state !== "RUNNING" || app.http_ok === false
+            ? () => setError("Application is not reported running; URL may not respond.")
+            : undefined}
+        />
+        {app.probe_url && app.probe_url !== app.app_url && (
+          <>
+            <span className="text-ink-400">Probe URL:</span>
+            <SafeExternalUrl value={app.probe_url} className="font-mono text-sky-800 hover:underline" />
+          </>
+        )}
         {app.reported_at && (
           <span className="text-ink-400">reported {formatTimestamp(app.reported_at)}</span>
         )}
@@ -310,34 +367,66 @@ function AppRow({ app, onAction }: { app: ManagedApp; onAction: () => void }) {
       )}
       {tracking.operation && <p className="mt-2 text-xs">Last checked operation: {tracking.operation.status}</p>}
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-start gap-2">
         {admin && (
           <>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => act("start")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state === "RUNNING"}
-              title={admissionBlockReason ?? (app.container_state === "RUNNING" ? "Already running" : undefined)}
-              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabledReason={admissionBlockReason ?? (app.container_state === "RUNNING" ? "Already running" : undefined)}
+              data-testid="start-button"
             >
               {busy === "start" ? "Starting…" : "Start"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => act("stop")}
               disabled={inFlight || tracking.unresolved || busy !== null || app.container_state !== "RUNNING"}
-              title={admissionBlockReason ?? (app.container_state !== "RUNNING" ? "Not running" : undefined)}
-              className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs text-ink-100 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
+              disabledReason={admissionBlockReason ?? (app.container_state !== "RUNNING" ? "Not running" : undefined)}
+              data-testid="stop-button"
             >
               {busy === "stop" ? "Stopping…" : "Stop"}
+            </Button>
+            <button
+              onClick={() => setConfirmingRemove(true)}
+              disabled={inFlight || tracking.unresolved || busy !== null}
+              title={admissionBlockReason ?? undefined}
+              data-testid="remove-button"
+              className="nimbus-quiet-button rounded-lg border border-red-300 bg-surface-1 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Remove
             </button>
           </>
         )}
         <button
           onClick={onAction}
-          className="nimbus-quiet-button rounded-lg border border-sky-300 bg-surface-1 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-50"
+          className="nimbus-quiet-button rounded-lg border border-border-strong bg-surface-1 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-50"
         >
           Refresh state
         </button>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmingRemove}
+        title={`Remove ${app.container_name}?`}
+        description="This stops and deletes the managed container, then removes the application from the fleet list."
+        consequences={[
+          "The container is stopped first if it is running, then deleted (docker rm).",
+          "The application disappears from this list when the removal is confirmed SUCCEEDED.",
+          "Files or images on the host are not cleaned up; only the labeled container is removed.",
+        ]}
+        expectedValue={app.container_name}
+        inputLabel={`Type the container name ${app.container_name} to confirm`}
+        confirmLabel={busy === "remove" ? "Removing…" : "Remove application"}
+        variant="danger"
+        busy={busy === "remove"}
+        error={error}
+        onConfirm={() => void removeApp()}
+        onClose={() => { if (busy !== "remove") setConfirmingRemove(false); }}
+      />
     </div>
   );
 }
@@ -354,10 +443,15 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
   const [deploying, setDeploying] = useState(false);
   const [deployError, setDeployError] = useState<string | null>(null);
 
+  const loadController = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const signal = controller.signal;
     setError(null);
     try {
-      const [t, a, h] = await Promise.all([api.listTemplates(), api.listApplications(), api.listHosts()]);
+      const [t, a, h] = await Promise.all([api.listTemplates({ signal }), api.listApplications({ signal }), api.listHosts({ signal })]);
       setTemplates(t);
       const keys = t.templates.map((item) => item.key);
       setTemplateKey((current) => keys.includes(current) ? current : (keys[0] ?? ""));
@@ -368,9 +462,10 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
         setHostId((firstOnline ?? h.hosts[0]).id);
       }
     } catch (err) {
+      if (err instanceof ApiFailure && err.code === "REQUEST_ABORTED") return;
       setError(err as ApiFailure);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [hostId]);
 
@@ -380,7 +475,10 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
   useEffect(() => {
     load();
     const id = window.setInterval(load, 15_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      loadController.current?.abort();
+    };
   }, [load]);
 
   const deployAction = async () => {
@@ -421,7 +519,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
 
       {/* Deploy panel — ADMIN only; VIEWER never gets a disabled action. */}
       {admin && (
-      <section className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm">
+      <section className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm">
         <h2 className="nimbus-heading text-sm font-medium text-ink-100">Deploy new application</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-xs text-ink-300">
@@ -430,11 +528,11 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               disabled={Boolean(selectedHostId)}
               value={hostId}
               onChange={(e) => setHostId(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-border-strong bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {hosts.length === 0 && <option value="">No hosts enrolled</option>}
               {hosts.map((h) => (
-                <option key={h.id} value={h.id}>
+                <option key={h.id} value={h.id} disabled={h.status !== "ONLINE" && h.id !== hostId}>
                   {h.hostname} ({h.status})
                 </option>
               ))}
@@ -446,7 +544,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               value={templateKey}
               disabled={(templates?.templates.length ?? 0) <= 1}
               onChange={(e) => setTemplateKey(e.target.value)}
-              className="mt-1 block rounded-lg border border-sky-300 bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
+              className="mt-1 block rounded-lg border border-border-strong bg-surface-1 px-2 py-1.5 text-sm text-ink-100"
             >
               {(templates?.templates ?? []).map((t) => (
                 <option key={t.key} value={t.key}>
@@ -455,16 +553,27 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
               ))}
             </select>
           </label>
-          <button
+          <Button
             onClick={deployAction}
             disabled={deploying || tracking.unresolved || !hostId || !templateKey || selectedHostRevoked}
-            className="rounded-lg bg-sky-600 px-4 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
+            disabledReason={
+              selectedHostRevoked
+                ? "Credential revoked — deployments are blocked until the host is re-enrolled."
+                : tracking.unresolved
+                  ? "Blocked: deployment admission is unverified. Recheck the operation first."
+                  : !hostId
+                    ? "Select an online host first."
+                    : !templateKey
+                      ? "Select a template first."
+                      : undefined
+            }
+            className="shadow-sm"
           >
             {deploying ? "Requesting…" : "Deploy"}
-          </button>
+          </Button>
         </div>
         {selectedHostRevoked ? (
-          <p className="mt-2 text-xs text-purple-600">
+          <p className="mt-2 text-xs text-purple-700">
             Credential revoked — re-enroll required from the host page before any deployment can run.
           </p>
         ) : (
@@ -497,11 +606,14 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
                 {typeof activeOp.result?.app_url === "string" && (
                   <>
                     {" "}
-                    <a href={activeOp.result.app_url as string} target="_blank" rel="noreferrer" className="text-sky-300 hover:underline">
-                      {activeOp.result.app_url}
-                    </a>
+                    <SafeExternalUrl value={activeOp.result.app_url} className="text-sky-300 hover:underline" />
                   </>
                 )}
+              </p>
+            )}
+            {(activeOp.degraded || activeOp.result?.degraded === true) && (
+              <p className="mt-1 text-xs text-amber-400" role="status" data-testid="op-degraded">
+                Degraded: the container started but its HTTP probe never returned 200. Do not treat this as a clean success.
               </p>
             )}
             {activeOp.status === "FAILED" && (
@@ -524,7 +636,7 @@ export default function Applications({ selectedHostId }: { selectedHostId?: stri
         <h2 className="nimbus-heading text-sm font-medium text-ink-100">Managed applications</h2>
         {applications.length === 0 ? (
           <div className="mt-3">
-            <EmptyPanel title="No applications deployed" detail="Deploy the Nginx Web Server to get started." />
+            <EmptyPanel title="No applications deployed" detail="Pick an approved template (Nginx, Traefik Whoami, Caddy, Apache HTTP Server, or HTTP Echo) and an online host to deploy your first application." />
           </div>
         ) : (
           <div className="mt-3 space-y-3">

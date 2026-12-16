@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import subprocess
 from datetime import datetime, timedelta, timezone
 from subprocess import CompletedProcess
@@ -106,6 +107,7 @@ def test_http_and_https_probes_use_curl_without_insecure(supervisor_case):
     assert seen[1][-1] == "http://127.0.0.1:54076/"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Schannel/detached-process semantics; runs on the Windows P0 host, not Linux CI")
 def test_https_curl_probe_trusts_bundle_and_skips_only_revocation(supervisor_case):
     seen: list[list[str]] = []
     bundle = supervisor_case.tmp / "pki" / "bundles" / "current.pem"
@@ -139,6 +141,7 @@ def test_https_curl_probe_trusts_bundle_and_skips_only_revocation(supervisor_cas
     assert http_argv[-1] == "http://127.0.0.1:54076/"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Schannel/detached-process semantics; runs on the Windows P0 host, not Linux CI")
 def test_detached_start_spawns_long_running_child_from_repo_root(supervisor_case, monkeypatch):
     spawned = []
 

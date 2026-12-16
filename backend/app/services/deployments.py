@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from ..core.codes import ErrorCode
 from ..core.config import get_settings
 from ..core.errors import ApiError
-from ..models import DeploymentOperation, DeploymentTemplate, Host, ManagedDeployment, OperationEvent
+from ..models import DeploymentOperation, DeploymentTemplate, Host, HostEvent, ManagedDeployment, OperationEvent
 from ..schemas import AgentCommand, DeployRequest, OperationOut
 
 logger = logging.getLogger("nimbusops.deployments")
@@ -35,7 +35,7 @@ logger = logging.getLogger("nimbusops.deployments")
 IN_FLIGHT = ("QUEUED", "RUNNING")
 TERMINAL = ("SUCCEEDED", "FAILED", "UNKNOWN")
 
-OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART")
+OP_TYPES = ("DEPLOY", "START", "STOP", "RESTART", "REMOVE")
 
 # Product contract: Docker Hub's linux/amd64 platform manifest, not a mutable
 # tag or multi-platform index. Keep the independently packaged agent aligned.
@@ -138,19 +138,29 @@ def reconcile_timed_out_ops(db: Session | None = None, now: datetime | None = No
     ).all()
     if not stale_ids:
         return 0
-    requeued = db.execute(
-        update(DeploymentOperation)
-        .where(
-            DeploymentOperation.id.in_(stale_ids),
-            DeploymentOperation.status == "RUNNING",
-        )
-        .values(status="QUEUED", claimed_at=None, timeout_at=None, updated_at=now)
-    )
+    # Per-op conditional update: only ops this pass actually transitioned
+    # get a REQUEUED event — a race winner (result submitted meanwhile)
+    # must not gain a false requeue event.
+    requeued = 0
     for op_id in stale_ids:
-        db.add(OperationEvent(operation_id=op_id, event="REQUEUED_TIMEOUT", detail="claim timeout exceeded"))
+        result = db.execute(
+            update(DeploymentOperation)
+            .where(
+                DeploymentOperation.id == op_id,
+                DeploymentOperation.status == "RUNNING",
+                DeploymentOperation.timeout_at.is_not(None),
+                DeploymentOperation.timeout_at < now,
+            )
+            .values(status="QUEUED", claimed_at=None, timeout_at=None, updated_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount == 1:
+            requeued += 1
+            db.add(OperationEvent(operation_id=op_id, event="REQUEUED_TIMEOUT", detail="claim timeout exceeded"))
     db.commit()
-    logger.warning("recovery: re-queued %d timed-out operation(s)", requeued.rowcount)
-    return requeued.rowcount
+    if requeued:
+        logger.warning("recovery: re-queued %d timed-out operation(s)", requeued)
+    return requeued
 
 
 def _get_host_or_404(db: Session, host_id: str) -> Host:
@@ -265,6 +275,33 @@ def probe_url_for(tmpl: DeploymentTemplate) -> str:
     return f"http://localhost:{tmpl.host_port}/"
 
 
+def access_url_for(host: Host, tmpl: DeploymentTemplate) -> str:
+    """Browser-facing app URL for this deployment on its host.
+
+    Uses the operator-registered per-host app_access_url (scheme + host)
+    with THIS template's host port, so deployments on one host stay
+    distinct and the dashboard does not always link to localhost. Falls
+    back to the loopback probe URL when no override is registered or the
+    override fails validation (http/https, no credentials).
+    """
+    from urllib.parse import urlsplit
+
+    from ..provisioning.registration import app_access_url_for
+    from ..provisioning.ssh import validate_app_access_url
+
+    override = app_access_url_for(host.hostname)
+    if override:
+        try:
+            validate_app_access_url(override)
+        except ValueError:
+            override = None
+    if not override:
+        return probe_url_for(tmpl)
+    parts = urlsplit(override)
+    path = parts.path or "/"
+    return f"{parts.scheme}://{parts.hostname}:{tmpl.host_port}{path}"
+
+
 def _container_name(host: Host, tmpl: DeploymentTemplate) -> str:
     """Deterministic, label-verified container name (no collisions with
     unrelated containers: NimbusOps names always carry the prefix)."""
@@ -288,6 +325,7 @@ def _op_out(op: DeploymentOperation) -> OperationOut:
         except json.JSONDecodeError:
             result = None
     return OperationOut(
+        degraded=bool(isinstance(result, dict) and result.get("degraded") is True),
         id=op.id,
         deployment_id=op.deployment_id,
         host_id=op.host_id,
@@ -302,7 +340,7 @@ def _op_out(op: DeploymentOperation) -> OperationOut:
     )
 
 
-def create_deployment(db: Session, req: DeployRequest) -> tuple[ManagedDeployment, DeploymentOperation, bool]:
+def create_deployment(db: Session, req: DeployRequest, actor: str = "operator") -> tuple[ManagedDeployment, DeploymentOperation, bool]:
     """Create (or reuse) the (host, template) deployment; return (dep, op, dedup).
 
     Duplicate protection is enforced by the database as well as by this
@@ -334,6 +372,14 @@ def create_deployment(db: Session, req: DeployRequest) -> tuple[ManagedDeploymen
 
             inflight = _find_inflight(db, dep.id)
             if inflight is not None:
+                if inflight.op_type != "DEPLOY":
+                    # Dedup only within the same op type: returning e.g. a
+                    # STOP as the answer to a DEPLOY would lie to the caller.
+                    db.rollback()
+                    raise ApiError(
+                        409, ErrorCode.OPERATION_IN_FLIGHT,
+                        f"a {inflight.op_type} operation is already in flight for this deployment",
+                    )
                 db.commit()
                 return dep, inflight, True
 
@@ -347,11 +393,16 @@ def create_deployment(db: Session, req: DeployRequest) -> tuple[ManagedDeploymen
             db.flush()
             db.add(
                 OperationEvent(
-                    operation_id=op.id, event="CREATED", detail=f"template={tmpl.key} host={host.hostname}"
+                    operation_id=op.id, event="CREATED",
+                    detail=f"template={tmpl.key} host={host.hostname} actor={actor}"[:512]
                 )
             )
+            db.add(HostEvent(host_id=host.id, event="OPERATION_CREATED", actor=actor[:64],
+                             detail=f"op=DEPLOY deployment={dep.id} template={tmpl.key}"))
             db.commit()
             return dep, op, False
+        except ApiError:
+            raise
         except IntegrityError:
             # A concurrent writer won the unique constraint. Discard our
             # attempt and read the winner's state on the next pass.
@@ -404,9 +455,15 @@ def _resolve_concurrent_conflict(
     return dep, op, True
 
 
-def create_lifecycle_operation(db: Session, deployment_id: str, op_type: str) -> tuple[ManagedDeployment, DeploymentOperation, bool]:
-    """Queue START, STOP, or RESTART for an existing deployment (same dedup rules)."""
-    if op_type not in ("START", "STOP", "RESTART"):
+def create_lifecycle_operation(db: Session, deployment_id: str, op_type: str, actor: str = "operator") -> tuple[ManagedDeployment, DeploymentOperation, bool]:
+    """Queue START, STOP, RESTART, or REMOVE for an existing deployment (same dedup rules).
+
+    F2: REMOVE (undeploy) follows the lifecycle pattern exactly — dedup
+    in-flight, first-write-wins result, claim timeout reconciliation. The
+    ManagedDeployment row is deleted only in submit_result, and only when the
+    agent reports a SUCCEEDED REMOVE; FAILED/UNKNOWN keep the row.
+    """
+    if op_type not in ("START", "STOP", "RESTART", "REMOVE"):
         raise ApiError(422, ErrorCode.INVALID_OPERATION, f"op_type {op_type!r} not permitted")
     dep = _get_deployment_or_404(db, deployment_id)
 
@@ -414,6 +471,12 @@ def create_lifecycle_operation(db: Session, deployment_id: str, op_type: str) ->
         try:
             inflight = _find_inflight(db, dep.id)
             if inflight is not None:
+                if inflight.op_type != op_type:
+                    db.rollback()
+                    raise ApiError(
+                        409, ErrorCode.OPERATION_IN_FLIGHT,
+                        f"a {inflight.op_type} operation is already in flight for this deployment",
+                    )
                 db.commit()
                 return dep, inflight, True
 
@@ -425,9 +488,14 @@ def create_lifecycle_operation(db: Session, deployment_id: str, op_type: str) ->
             )
             db.add(op)
             db.flush()
-            db.add(OperationEvent(operation_id=op.id, event="CREATED", detail=f"deployment={dep.id}"))
+            db.add(OperationEvent(operation_id=op.id, event="CREATED",
+                                  detail=f"deployment={dep.id} actor={actor}"[:512]))
+            db.add(HostEvent(host_id=dep.host_id, event="OPERATION_CREATED", actor=actor[:64],
+                             detail=f"op={op_type} deployment={dep.id}"))
             db.commit()
             return dep, op, False
+        except ApiError:
+            raise
         except IntegrityError:
             db.rollback()
             if attempt == 0:
@@ -456,6 +524,9 @@ def poll_commands(db: Session, host_id: str, limit: int = 8, docker_enabled: boo
     QUEUED until an operator enables Docker.
     """
     now = _utcnow()
+    host = db.get(Host, host_id)
+    if host is not None and (bool(host.is_revoked) or host.enrollment_status == "REVOKED"):
+        raise ApiError(401, ErrorCode.HOST_REVOKED, "agent credential revoked")
     reconcile_timed_out_ops(db, now)
     if not docker_enabled:
         # RC2 F04: every operation type here mutates a Docker resource. A
@@ -544,14 +615,18 @@ def submit_result(
             serialized if len(serialized) <= 2048 else json.dumps({"_truncated": True})
         )
 
+    requested_generation = getattr(req, "claim_generation", None)
+    if requested_generation is None:
+        raise ApiError(422, ErrorCode.INVALID_OPERATION,
+                       "claim_generation is required to submit a result")
+    # Results are accepted only from RUNNING (claimed) operations: a QUEUED
+    # op was never delivered, so a result for it is stale or forged.
     conditions = [
         DeploymentOperation.id == operation_id,
         DeploymentOperation.host_id == host_id,
-        DeploymentOperation.status.in_(IN_FLIGHT),
+        DeploymentOperation.status == "RUNNING",
+        DeploymentOperation.claim_generation == requested_generation,
     ]
-    requested_generation = getattr(req, "claim_generation", None)
-    if requested_generation is not None:
-        conditions.append(DeploymentOperation.claim_generation == requested_generation)
 
     updated = db.execute(
         update(DeploymentOperation)
@@ -565,10 +640,54 @@ def submit_result(
         current = db.get(DeploymentOperation, operation_id)
         return current, False
 
+    # Snapshot the acknowledged terminal state BEFORE any retirement delete:
+    # a successful REMOVE cascades the operation rows away with the deployment,
+    # so the response must be built from this detached copy, not a post-commit
+    # re-read (which would be None).
+    acknowledged = DeploymentOperation(
+        id=op.id,
+        deployment_id=op.deployment_id,
+        host_id=op.host_id,
+        op_type=op.op_type,
+        status=req.status,
+        claimed_at=op.claimed_at,
+        completed_at=now,
+        created_at=op.created_at,
+        updated_at=now,
+        claim_generation=op.claim_generation,
+        result_json=values.get("result_json"),
+        error_code=req.error_code,
+        error_message=(req.error_message or "")[:512] or None,
+    )
     db.add(OperationEvent(operation_id=operation_id, event="RESULT", detail=f"status={req.status}"))
+    if (
+        op.op_type == "REMOVE"
+        and req.status == "SUCCEEDED"
+    ):
+        # F2: a proven-successful REMOVE (agent-verified absence) retires the
+        # deployment row. The deployment's operation rows cascade with it (the
+        # pre-existing delete semantics for managed_deployments), so the
+        # durable audit trail is written to the append-only host_events table
+        # instead: it has no FK and survives the deployment. FAILED/UNKNOWN
+        # keep the row: the container state was not proven removed.
+        dep = db.get(ManagedDeployment, op.deployment_id)
+        if dep is not None:
+            db.delete(dep)
+            db.add(
+                HostEvent(
+                    host_id=op.host_id,
+                    event="DEPLOYMENT_REMOVED",
+                    actor="agent",
+                    detail=(
+                        f"REMOVE succeeded: deployment={op.deployment_id} "
+                        f"template={dep.template_key} container={dep.container_name} "
+                        "retired from the fleet"
+                    )[:512],
+                )
+            )
     db.commit()
     db.expire_all()
-    return db.get(DeploymentOperation, operation_id), True
+    return acknowledged, True
 
 
 def get_operation(db: Session, operation_id: str) -> DeploymentOperation:
@@ -583,41 +702,81 @@ def get_operation(db: Session, operation_id: str) -> DeploymentOperation:
 
 def _reported_state(
     op: DeploymentOperation | None,
-) -> tuple[str | None, bool | None, int | None, datetime | None, str | None]:
+) -> tuple[str | None, bool | None, int | None, datetime | None, str | None, bool]:
     """Extract agent-reported container state from the most recent op with evidence."""
     if op is None or not op.result_json:
-        return None, None, None, None, None
+        return None, None, None, None, None, False
     try:
         result = json.loads(op.result_json)
     except json.JSONDecodeError:
-        return None, None, None, None, None
+        return None, None, None, None, None, False
     state = result.get("container_state")
     http_ok = result.get("http_ok")
     raw_status = result.get("http_status")
     app_url = result.get("app_url")
     if not isinstance(state, str):
         state = None
+    elif state.upper() not in ("CREATED", "RUNNING", "PAUSED", "EXITED", "DEAD"):
+        # Unknown agent-reported state is reported honestly as UNKNOWN,
+        # never passed through to a response schema that would 500.
+        state = "UNKNOWN"
+    else:
+        state = state.upper()
     if not isinstance(http_ok, bool):
         http_ok = None
     if type(raw_status) is not int or not 100 <= raw_status <= 599:
         raw_status = None
     if not isinstance(app_url, str):
         app_url = None
-    return state, http_ok, raw_status, op.completed_at or op.updated_at, app_url
+    degraded = result.get("degraded") is True
+    return state, http_ok, raw_status, op.completed_at or op.updated_at, app_url, degraded
 
 
-def list_managed_apps(db: Session) -> list[dict]:
+def _latest_ops_map(db: Session, deployment_ids: list[str]) -> dict[str, DeploymentOperation]:
+    """Latest operation per deployment in ONE query (no N+1)."""
+    if not deployment_ids:
+        return {}
+    from sqlalchemy import func as _func
+
+    ranked = (
+        select(
+            DeploymentOperation.id.label("oid"),
+            _func.row_number()
+            .over(
+                partition_by=DeploymentOperation.deployment_id,
+                order_by=(DeploymentOperation.created_at.desc(), DeploymentOperation.id.desc()),
+            )
+            .label("rn"),
+        )
+        .where(DeploymentOperation.deployment_id.in_(deployment_ids))
+        .subquery()
+    )
+    rows = db.scalars(
+        select(DeploymentOperation)
+        .join(ranked, DeploymentOperation.id == ranked.c.oid)
+        .where(ranked.c.rn == 1)
+    ).all()
+    return {row.deployment_id: row for row in rows}
+
+
+def list_managed_apps(db: Session, limit: int = 100, offset: int = 0) -> tuple[list[dict], int]:
     """Managed application inventory with honest unknown-when-unreported state."""
+    from sqlalchemy import func as _func
+
+    total = int(db.scalar(select(_func.count()).select_from(ManagedDeployment)) or 0)
     rows = db.execute(
         select(ManagedDeployment, Host, DeploymentTemplate)
         .join(Host, ManagedDeployment.host_id == Host.id)
         .join(DeploymentTemplate, ManagedDeployment.template_key == DeploymentTemplate.key)
         .order_by(ManagedDeployment.created_at.asc())
+        .limit(limit)
+        .offset(offset)
     ).all()
+    latest = _latest_ops_map(db, [dep.id for dep, _h, _t in rows])
     apps = []
     for dep, host, tmpl in rows:
-        last_op = _latest_op(db, dep.id)
-        state, http_ok, http_status, reported_at, _reported_url = _reported_state(last_op)
+        last_op = latest.get(dep.id)
+        state, http_ok, http_status, reported_at, _reported_url, degraded = _reported_state(last_op)
         probe_url = probe_url_for(tmpl)
         apps.append(
             {
@@ -626,16 +785,17 @@ def list_managed_apps(db: Session) -> list[dict]:
                 "hostname": host.hostname,
                 "template_key": dep.template_key,
                 "container_name": dep.container_name,
-                "app_url": probe_url,
+                "app_url": access_url_for(host, tmpl),
                 "probe_url": probe_url,
                 "last_operation": _op_out(last_op) if last_op else None,
                 "container_state": state,
                 "http_ok": http_ok,
                 "http_status": http_status,
                 "reported_at": reported_at,
+                "degraded": degraded,
             }
         )
-    return apps
+    return apps, total
 
 
 def get_container_state(db: Session, deployment_id: str) -> dict:
@@ -644,17 +804,19 @@ def get_container_state(db: Session, deployment_id: str) -> dict:
     tmpl = db.get(DeploymentTemplate, dep.template_key)
     host = db.get(Host, dep.host_id)
     last_op = _latest_op(db, dep.id)
-    state, http_ok, http_status, reported_at, _reported_url = _reported_state(last_op)
+    state, http_ok, http_status, reported_at, _reported_url, degraded = _reported_state(last_op)
     if state is None:
         state = "NOT_REPORTED"
     probe_url = probe_url_for(tmpl) if tmpl else "http://localhost:18080/"
+    app_url = access_url_for(host, tmpl) if (host is not None and tmpl is not None) else probe_url
     return {
         "deployment_id": dep.id,
         "container_state": state,
         "http_ok": http_ok,
         "http_status": http_status,
         "reported_at": reported_at,
+        "degraded": degraded,
         "container_name": dep.container_name,
-        "app_url": probe_url,
+        "app_url": app_url,
         "probe_url": probe_url,
     }

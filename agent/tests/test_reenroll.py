@@ -59,7 +59,7 @@ def test_reenroll_success_writes_identity_and_verifies_heartbeat(tmp_path, monke
     code = run_reenroll(
         state_path=state_file,
         token="valid-bootstrap-token",
-        server_url="http://testserver",
+        server_url="https://testserver",
         agent_mode="executor",
     )
     assert code == 0
@@ -82,7 +82,7 @@ def test_reenroll_missing_token_fails_without_touching_state(tmp_path, monkeypat
     code = run_reenroll(
         state_path=state_file,
         token="",
-        server_url="http://testserver",
+        server_url="https://testserver",
         agent_mode=None,
     )
     assert code == 2
@@ -103,7 +103,7 @@ def test_reenroll_server_failure_restores_backup(tmp_path, monkeypatch):
     code = run_reenroll(
         state_path=state_file,
         token="some-bootstrap-tok",
-        server_url="http://testserver",
+        server_url="https://testserver",
         agent_mode=None,
     )
     assert code == 2
@@ -205,7 +205,7 @@ def test_apply_success_replaces_identity_and_cleans_up(tmp_path, monkeypatch):
     code = run_apply_credential_file(
         state_path=state_file,
         candidate_path=cand_file,
-        server_url="http://testserver",
+        server_url="https://testserver",
     )
     assert code == 0
     assert load_identity(state_file).agent_token == "cand-token"
@@ -218,7 +218,7 @@ def test_apply_rejects_missing_identity(tmp_path):
     cand_file = tmp_path / "cand.json"
     cand_file.write_text(json.dumps({"agent_token": "cand-token"}), encoding="utf-8")
 
-    code = run_apply_credential_file(state_file, cand_file, "http://testserver")
+    code = run_apply_credential_file(state_file, cand_file, "https://testserver")
     assert code == 2
 
 
@@ -226,7 +226,7 @@ def test_apply_rejects_candidate_equal_to_state_path(tmp_path):
     state_file = tmp_path / "agent.json"
     save_identity(state_file, Identity(host_id="h1", agent_token="tok1"))
 
-    code = run_apply_credential_file(state_file, state_file, "http://testserver")
+    code = run_apply_credential_file(state_file, state_file, "https://testserver")
     assert code == 2
 
 
@@ -243,7 +243,7 @@ def test_apply_unauthorized_keeps_everything(tmp_path, monkeypatch):
 
     monkeypatch.setattr("agent.nimbusops_agent.main.Sender", _AuthFailSender)
 
-    code = run_apply_credential_file(state_file, cand_file, "http://testserver")
+    code = run_apply_credential_file(state_file, cand_file, "https://testserver")
     assert code == 3
     assert load_identity(state_file).agent_token == "old-token"
     assert cand_file.exists()
@@ -261,7 +261,7 @@ def test_apply_network_failure_keeps_everything(tmp_path, monkeypatch):
 
     monkeypatch.setattr("agent.nimbusops_agent.main.Sender", _NetFailSender)
 
-    code = run_apply_credential_file(state_file, cand_file, "http://testserver")
+    code = run_apply_credential_file(state_file, cand_file, "https://testserver")
     assert code == 1
     assert load_identity(state_file).agent_token == "old-token"
     assert cand_file.exists()

@@ -10,6 +10,7 @@ import { useFleet } from "../hooks/useFleet";
 import { describeHostState, lastKnownLabel } from "../lib/hostStatus";
 import { deriveOnboardingState } from "../lib/onboarding";
 import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 type FilterValue = "ALL" | "ONLINE" | "STALE" | "OFFLINE" | "REVOKED" | "AWAITING" | "PRIVATE" | "PUBLIC-CLOUD";
 
@@ -78,7 +79,7 @@ export default function Servers() {
       <label className="block text-sm">
         <span className="text-ink-200">Search servers</span>
         <input
-          className="nimbus-control mt-2 block w-full rounded-lg border border-sky-300 bg-surface-1 p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
+          className="nimbus-control mt-2 block w-full rounded-lg border border-border-strong bg-surface-1 p-3 text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by server name…"
@@ -96,7 +97,7 @@ export default function Servers() {
             className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
               filter === v
                 ? "border-signal-info bg-signal-info/10 text-sky-800"
-                : "nimbus-quiet-button border-sky-300 bg-surface-1 text-ink-300 hover:border-sky-300 hover:text-ink-200"
+                : "nimbus-quiet-button border-border-strong bg-surface-1 text-ink-300 hover:border-sky-500 hover:text-ink-200"
             }`}
           >
             {v}
@@ -149,7 +150,7 @@ export default function Servers() {
                   className={`rounded-2xl border p-5 shadow-sm ${
                     isRevoked
                       ? "border-signal-bad/40 bg-signal-bad/5"
-                      : "border-sky-300 bg-surface-3/80"
+                      : "border-border-strong bg-surface-3/80"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -165,12 +166,12 @@ export default function Servers() {
                   <p className="my-4 text-xs text-ink-300">
                     <span
                       className={`mr-2 rounded-full border px-2 py-0.5 ${
-                        isRevoked ? "border-signal-bad/40 text-red-700" : "border-sky-200"
+                        isRevoked ? "border-signal-bad/40 text-red-700" : "border-border-subtle"
                       }`}
                     >
                       {isRevoked ? "REVOKED" : "ACTIVE"}
                     </span>
-                    <span className="mr-2 rounded-full border border-sky-200 px-2 py-0.5">
+                    <span className="mr-2 rounded-full border border-border-subtle px-2 py-0.5">
                       {hostEnv(h)}
                     </span>
                     REAL · {h.enrollment_status}
@@ -199,7 +200,7 @@ export default function Servers() {
                   </div>
 
                   {admin && (
-                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-sky-300">
+                    <div className="mt-4 flex items-center justify-between pt-2 border-t border-border-strong">
                       {isRevoked ? (
                         <Link
                           to={`/servers/${h.id}`}
@@ -227,7 +228,7 @@ export default function Servers() {
             {filteredAwaiting.map((t) => (
               <article
                 key={t.id}
-                className="rounded-2xl border border-dashed border-sky-300 bg-surface-2/70 p-5"
+                className="rounded-2xl border border-dashed border-border-strong bg-surface-2/70 p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="nimbus-tag text-lg">
@@ -241,7 +242,7 @@ export default function Servers() {
                 <p className="my-4 text-xs text-ink-400">
                   Bootstrap token issued · Expires in {countdownLabel(t.expires_at)}
                 </p>
-                <div className="rounded-xl border border-sky-300 bg-surface-3/80 p-3 text-xs text-ink-300">
+                <div className="rounded-xl border border-border-strong bg-surface-3/80 p-3 text-xs text-ink-300">
                   Not enrolled yet. Run the onboarding commands on the host to complete registration.
                 </div>
               </article>
@@ -267,7 +268,8 @@ function countdownLabel(expiresAt: string): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-/** Safe Unregister: revoke-to-tombstone; requires typing the host id. */
+/** Safe Unregister: revoke-to-tombstone; requires typing the host id.
+ *  Built on ui/ConfirmDialog (role=dialog, focus trap, Esc) — U7. */
 function UnregisterDialog({
   host,
   onClose,
@@ -277,13 +279,10 @@ function UnregisterDialog({
   onClose: () => void;
   onRevoked: () => void;
 }) {
-  const [confirmText, setConfirmText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const enabled = confirmText === host.id;
 
   const submit = async () => {
-    if (!enabled) return;
     setBusy(true);
     setError("");
     try {
@@ -298,42 +297,24 @@ function UnregisterDialog({
   };
 
   return (
-    <section
-      aria-label={`Unregister ${host.name}`}
-      className="rounded-2xl border border-signal-bad p-6 bg-surface-2 shadow-cloud-lg"
-    >
-      <h2 className="nimbus-heading text-xl font-semibold text-ink-50">Unregister {host.name}?</h2>
-      <ul className="my-3 list-disc pl-5 text-sm text-ink-300 space-y-1">
-        <li>The agent's credential is revoked: it receives 401 on its next call and stops reporting.</li>
-        <li>The host becomes a tombstone: telemetry and history are retained, never deleted.</li>
-        <li>Containers and files on the host are NOT removed; clean them up manually if desired.</li>
-      </ul>
-      <label className="block text-sm text-ink-200">
-        Type the host id <span className="font-mono text-red-700">{host.id}</span> to confirm
-        <input
-          className="nimbus-control mt-2 block w-full max-w-sm rounded-lg border border-sky-300 bg-surface-1 p-2 font-mono text-ink-100"
-          value={confirmText}
-          onChange={(e) => setConfirmText(e.target.value)}
-        />
-      </label>
-      {error && <p role="alert" className="mt-2 text-red-700 text-sm">{error}</p>}
-      <div className="mt-4 flex gap-4">
-        <button
-          type="button"
-          disabled={!enabled || busy}
-          className="rounded-lg bg-signal-bad px-4 py-2 text-white font-semibold shadow-sm disabled:opacity-50"
-          onClick={() => void submit()}
-        >
-          Unregister
-        </button>
-        <button
-          type="button"
-          className="text-sm text-ink-300 hover:text-ink-100"
-          onClick={onClose}
-        >
-          Cancel
-        </button>
-      </div>
-    </section>
+    <ConfirmDialog
+      isOpen
+      title={`Unregister ${host.name}?`}
+      description="Safe Unregister: revoke-to-tombstone."
+      consequences={[
+        "The agent's credential is revoked: it receives 401 on its next call and stops reporting.",
+        "The host becomes a tombstone: telemetry and history are retained, never deleted.",
+        "Containers and files on the host are NOT removed; clean them up manually if desired.",
+      ]}
+      expectedValue={host.id}
+      inputLabel={`Type the host id ${host.id} to confirm`}
+      confirmLabel="Unregister"
+      cancelLabel="Cancel"
+      variant="danger"
+      busy={busy}
+      error={error || null}
+      onConfirm={() => void submit()}
+      onClose={() => { if (!busy) onClose(); }}
+    />
   );
 }

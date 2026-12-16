@@ -55,6 +55,18 @@ it("shows the real version and build identity, and no stale phase badge", async 
   expect(screen.queryByText(/Phase 3A/)).not.toBeInTheDocument();
 });
 
+it("labels the OK status in text, not colour alone (U3), and states the WIB footer (U2)", async () => {
+  stubBackend(health());
+  render(
+    <MemoryRouter>
+      <AppShell><p>content</p></AppShell>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByLabelText("API online")).toBeInTheDocument();
+  expect(screen.getByText("API online")).toBeInTheDocument();
+  expect(screen.getByText(/Timestamps in UTC \(WIB in parentheses\)/i)).toBeInTheDocument();
+});
+
 it("never shows a bare unknown build", async () => {
   stubBackend(health({ build: "unknown" }));
   render(

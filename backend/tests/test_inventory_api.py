@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 def _enroll(client: TestClient) -> tuple[str, str]:
     r = client.post("/api/v1/agents/enroll",
-                    json={"hostname": "inv-host", "enrollment_token": "test-enroll-token",
+                    json={"hostname": "inv-host", "enrollment_token": "test-enroll-token-0123456789abcdefXYZ",
                           "agent_version": "0.1.0", "platform": "Linux",
                           "platform_release": "x", "cpu_cores": 1,
                           "total_memory_bytes": 1024})

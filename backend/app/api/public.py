@@ -90,7 +90,7 @@ def _to_host_out(host, latest: Telemetry | None) -> HostOut:
     )
 
 
-@router.get("/health", response_model=HealthResponse)
+@router.api_route("/health", methods=["GET", "HEAD"], response_model=HealthResponse)
 def health(db: Session = Depends(get_db)) -> HealthResponse:
     """Liveness + dependency truth.
 
@@ -116,8 +116,9 @@ def health(db: Session = Depends(get_db)) -> HealthResponse:
     )
 
 
-@router.get(
+@router.api_route(
     "/ready",
+    methods=["GET", "HEAD"],
     response_model=ReadinessResponse,
     responses={503: {"model": ReadinessResponse}},
 )
@@ -128,49 +129,48 @@ def readiness(response: Response, db: Session = Depends(get_db)) -> ReadinessRes
     /health); the exemption lives in operators.require_read.
     """
     database = "ok"
+    reasons: list[str] = []
     try:
         from sqlalchemy import text
 
         db.execute(text("SELECT 1"))
     except Exception:
         database = "degraded"
+        reasons.append("database unreachable")
+    if database == "ok":
+        # Critical unique indexes skipped because legacy duplicate rows
+        # exist must surface as degraded readiness, not a silent warning.
+        from ..core.migrations import critical_index_issues
+
+        reasons.extend(critical_index_issues(db))
+        if reasons:
+            database = "degraded"
     if database != "ok":
         response.status_code = 503
     return ReadinessResponse(
         ready=database == "ok",
         database=database,
         version=version_info.VERSION,
+        reasons=reasons,
     )
 
 
-@router.get("/hosts", response_model=HostListResponse)
+@router.api_route("/hosts", methods=["GET", "HEAD"], response_model=HostListResponse)
 def list_hosts(
     page: int | None = Query(default=None, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     hostname: str | None = Query(default=None, max_length=255),
     db: Session = Depends(get_db),
 ) -> HostListResponse:
-    if page is None and hostname is None:
-        # Legacy shape: full list, no pagination block.
-        hosts = host_service.list_hosts(db)
-        now = datetime.now(timezone.utc)
-        stale_s, offline_s = require_status_context(host_service)
-        items = []
-        for host in hosts:
-            latest = host_service.get_host_with_metrics(db, host.id)[1]
-            items.append(_to_host_out(host, latest))
-        return HostListResponse(hosts=items, count=len(items))
+    """Bounded fleet listing (default page 1, 50/page, max 200).
 
-    # Phase 4 (FR-09): paginated + filtered listing.
+    Latest telemetry for the whole page is fetched in one query.
+    """
     cur = page if page is not None else 1
     rows, total = host_service.list_hosts_paginated(
         db, page=cur, page_size=page_size, hostname_q=hostname)
-    now = datetime.now(timezone.utc)
-    stale_s, offline_s = require_status_context(host_service)
-    items = []
-    for host in rows:
-        latest = host_service.get_host_with_metrics(db, host.id)[1]
-        items.append(_to_host_out(host, latest))
+    latest = host_service.latest_telemetry_map(db, [h.id for h in rows])
+    items = [_to_host_out(host, latest.get(host.id)) for host in rows]
     return HostListResponse(
         hosts=items,
         count=total,
@@ -183,13 +183,13 @@ def list_hosts(
     )
 
 
-@router.get("/hosts/{host_id}", response_model=HostOut)
+@router.api_route("/hosts/{host_id}", methods=["GET", "HEAD"], response_model=HostOut)
 def get_host(host_id: str, db: Session = Depends(get_db)) -> HostOut:
     host, latest = host_service.get_host_with_metrics(db, host_id)
     return _to_host_out(host, latest)
 
 
-@router.get("/hosts/{host_id}/events", response_model=HostEventListResponse)
+@router.api_route("/hosts/{host_id}/events", methods=["GET", "HEAD"], response_model=HostEventListResponse)
 def list_host_events(
     host_id: str,
     limit: int = Query(default=50, ge=1, le=200),
@@ -219,7 +219,7 @@ def list_host_events(
     return HostEventListResponse(events=events, count=len(events))
 
 
-@router.get("/hosts/{host_id}/metrics", response_model=HostMetricsResponse)
+@router.api_route("/hosts/{host_id}/metrics", methods=["GET", "HEAD"], response_model=HostMetricsResponse)
 def get_host_metrics(
     host_id: str,
     limit: int = Query(default=120, ge=1, le=1440),
@@ -247,7 +247,7 @@ def get_host_metrics(
     )
 
 
-@router.get("/hosts/{host_id}/inventory")
+@router.api_route("/hosts/{host_id}/inventory", methods=["GET", "HEAD"])
 def get_host_inventory(host_id: str, db: Session = Depends(get_db)) -> object:
     """Phase 5 (FR-03): latest docker inventory snapshot for a host.
 
@@ -263,3 +263,38 @@ def get_host_inventory(host_id: str, db: Session = Depends(get_db)) -> object:
         host_service._get_host_or_404(db, host_id)
         raise ApiError(404, ErrorCode.INVENTORY_NOT_FOUND, "no inventory snapshot reported by this host")
     return snapshot
+
+
+@router.api_route("/metrics", methods=["GET", "HEAD"])
+def metrics(db: Session = Depends(get_db)) -> dict:
+    """Lightweight operational metrics (operator-auth via require_read).
+
+    In-memory counters (per-process, reset on restart) plus live DB counts.
+    No secrets, no per-user data.
+    """
+    from sqlalchemy import func, select
+
+    from ..core.ratelimit import metrics_snapshot
+    from ..models import DeploymentOperation, Host
+
+    return {
+        "version": version_info.VERSION,
+        "counters": metrics_snapshot(),
+        "hosts_total": int(db.scalar(select(func.count()).select_from(Host)) or 0),
+        "operations_queued": int(
+            db.scalar(
+                select(func.count())
+                .select_from(DeploymentOperation)
+                .where(DeploymentOperation.status == "QUEUED")
+            )
+            or 0
+        ),
+        "operations_running": int(
+            db.scalar(
+                select(func.count())
+                .select_from(DeploymentOperation)
+                .where(DeploymentOperation.status == "RUNNING")
+            )
+            or 0
+        ),
+    }

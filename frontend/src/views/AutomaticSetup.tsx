@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { provisioning, type RunnerPinStatus, type SetupJob, type SetupPlan } from '../api/provisioning';
 import { Button } from '../ui/Button';
 import { ApiFailure } from '../api/client';
+import { formatTimestamp } from '../lib/format';
 import SetupHistory from './SetupHistory';
 import TargetRegistration from './TargetRegistration';
 
@@ -67,28 +68,33 @@ export default function AutomaticSetup() {
   useEffect(() => {
     if (!intent || jobId) return;
     let active = true;
-    provisioning.recover(intent.key).then(result => {
+    const controller = new AbortController();
+    provisioning.recover(intent.key, { signal: controller.signal }).then(result => {
       if (active) acceptJob(result.id);
-    }).catch(() => { if (active) setError('Confirmation outcome unavailable. Recover or resend the same confirmation; do not start another installation.'); });
-    return () => { active = false; };
+    }).catch((err) => { if (active && !(err instanceof ApiFailure && err.code === 'REQUEST_ABORTED')) setError('Confirmation outcome unavailable. Recover or resend the same confirmation; do not start another installation.'); });
+    return () => { active = false; controller.abort(); };
   }, [intent, jobId]);
   useEffect(() => {
     let active = true;
-    provisioning.targets().then(data => { if (active) { setTargets(data.targets); setLoaded(true); } })
-      .catch(() => { if (active) setError('Unable to load authorized targets.'); });
-    return () => { active = false; };
+    const controller = new AbortController();
+    provisioning.targets({ signal: controller.signal }).then(data => { if (active) { setTargets(data.targets); setLoaded(true); } })
+      .catch((err) => { if (active && !(err instanceof ApiFailure && err.code === 'REQUEST_ABORTED')) setError('Unable to load authorized targets.'); });
+    return () => { active = false; controller.abort(); };
   }, []);
   useEffect(() => {
     if (!jobId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | null = null;
     const poll = async () => {
+      controller?.abort();
+      controller = new AbortController();
       try {
-        const next = await provisioning.job(jobId);
+        const next = await provisioning.job(jobId, { signal: controller.signal });
         if (!active) return;
         setJob(next); setError(''); setMissing(false);
         if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(next.state)) timer = setTimeout(poll, 3000);
-      } catch (error) { if (active) {
+      } catch (error) { if (active && !(error instanceof ApiFailure && error.code === 'REQUEST_ABORTED')) {
         setJob(null);
         setError('Progress unavailable. Installation is not retried automatically.');
         if (error instanceof ApiFailure && [403, 404].includes(error.status ?? 0)) setMissing(true);
@@ -96,7 +102,7 @@ export default function AutomaticSetup() {
       } }
     };
     void poll();
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; controller?.abort(); clearTimeout(timer); };
   }, [jobId, detailRefresh]);
   async function removeSelected() {
     const target = targets.find(item => item.id === selected);
@@ -263,7 +269,7 @@ export default function AutomaticSetup() {
         <h3>Review target and proposed changes</h3>
         <dl>{Object.entries(plan.facts).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <ul>{plan.changes.map(change => <li key={change}>{change}</li>)}</ul>
-        <p>Approval expires at {new Date(plan.expires_at).toLocaleTimeString()}. Existing identities will never be overwritten.</p>
+        <p>Approval expires at {formatTimestamp(new Date(plan.expires_at).toISOString())}. Existing identities will never be overwritten.</p>
         <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I authorize these changes on this target.</label>
         <Button disabled={!confirmed || busy || Date.now() >= plan.expires_at} onClick={install}>Confirm installation</Button>
       </div>}

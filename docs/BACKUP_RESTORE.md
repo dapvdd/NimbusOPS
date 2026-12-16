@@ -1,55 +1,62 @@
-# NimbusOps Backup, Restore, and Migration Guide
+# Backup, restore, and migration
 
-Scope: the control server's SQLite database (hosts, credentials hashes,
+Scope: the control server's SQLite database (hosts, credential hashes,
 telemetry, operations, audit). Agent identity files are backed up per host.
+Tool: `scripts/backup_sqlite.py` (tested in
+`backend/tests/test_backup_script.py`).
 
-## 1. Backup (safe, online)
+## Backup (online, safe while serving)
 
-SQLite is live while the server runs. Use the online backup API — **never copy
-the file while WAL is active without the backup API or `wal_checkpoint`**:
+Uses the SQLite online backup API — never copy the live `.db` file by hand
+while WAL is active. The snapshot is written to a temp file, integrity
+checked, atomically renamed, and older snapshots are pruned to `--keep`.
 
-```python
-import sqlite3
-src = sqlite3.connect("backend/nimbusops.db")
-dst = sqlite3.connect("backup/nimbusops-snapshot.db")
-src.backup(dst)            # consistent snapshot, safe while serving
-dst.close(); src.close()
+```bash
+python scripts/backup_sqlite.py backup \
+  --db backend/nimbusops.db --out-dir backups --keep 14
+# Docker/compose: the DB lives in the nimbusops-data volume at /data;
+# run the same tool against a mounted copy or `docker compose exec api`
+# with the volume path, and copy snapshots out of the volume.
 ```
 
-Verified in this program: staging snapshot produced a consistent clone while
-the source served traffic; the source DB SHA-256 was unchanged by the process.
+Also back up, **separately** from database snapshots:
 
-Also back up:
-- `.env` (contains the pepper + enrollment token — store separately from DB backups).
-- Each agent's `~/.nimbusops/agent.json` if you want hosts to survive control-plane
-  loss without re-enrollment (contains the agent token).
+- `.env` / `backend.env` (contains `NIMBUSOPS_TOKEN_PEPPER` — without the
+  same pepper, restored token hashes will not verify).
+- Each agent's identity file (`~/.nimbusops/agent.json`) if hosts must
+  survive control-plane loss without re-enrollment (contains agent token).
 
-## 2. Restore
+## Restore (server stopped)
 
-1. Stop the control server.
-2. Replace the database file with the snapshot.
-3. Start the server: `upgrade_phase3b()` runs at boot and converges the schema
-   (additive, idempotent — safe to run against any Phase 2/3B-era snapshot).
+```bash
+python scripts/backup_sqlite.py restore \
+  --snapshot backups/nimbusops-<stamp>.db --db backend/nimbusops.db
+```
 
-## 3. Rollback of application upgrades
+The tool refuses a snapshot that fails `PRAGMA integrity_check`, removes
+stale `-wal`/`-shm` sidecars of the target **before** swapping the main
+file (they belong to the old database generation and must never replay onto
+the restored one), replaces atomically, and re-checks integrity. On boot
+the app runs additive, idempotent migrations, so older snapshots converge
+to the current schema.
 
-- All schema changes in Phases 3B–6 are **additive** (new tables/columns with
-  defaults; `inventory_snapshots` is derived data and can be dropped freely).
-- To roll back the app: stop, check out the previous tag/commit, start. Old code
-  ignores new columns/tables; no downgrade script is required.
-- Data written by new code (inventory snapshots, RESTART ops) is simply unused
-  by the older version.
+## Rollback of application upgrades
 
-## 4. Retention
+Schema changes are additive (new tables/columns with defaults;
+`inventory_snapshots` is derived data). To roll back: stop, check out the
+previous commit, start. Old code ignores new columns/tables; no downgrade
+script is required. Restore from backup if data itself must roll back.
 
-- Telemetry: bounded at `NIMBUSOPS_TELEMETRY_RETENTION_ROWS` per host (pruned
-  inline on ingest; verified by tests).
-- Operations/audit: unbounded by design (small rows; append-only audit is a
-  feature). Schedule an operational backup cadence accordingly.
+## Retention
 
-## 5. Integrity checks
+- Backup snapshots: `--keep` (default 14).
+- Telemetry: `NIMBUSOPS_TELEMETRY_RETENTION_ROWS` per host.
+- Audit/sessions/operations: `NIMBUSOPS_*_RETENTION_DAYS` pruning; active
+  rows are never pruned.
+
+## Integrity checks
 
 ```sql
-PRAGMA integrity_check;    -- after restore, before serving
-PRAGMA journal_mode;       -- expect "wal"
+PRAGMA integrity_check;   -- expect "ok" after restore, before serving
+PRAGMA journal_mode;      -- expect "wal"
 ```

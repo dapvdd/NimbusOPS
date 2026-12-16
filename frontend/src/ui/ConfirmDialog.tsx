@@ -140,7 +140,9 @@ export function ConfirmDialog({
             <input
               id="confirm-typed-input"
               type="text"
-              className="nimbus-control block w-full rounded-lg border border-sky-300 bg-surface-1 p-2.5 font-mono text-sm text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "confirm-dialog-error" : undefined}
+              className="nimbus-control block w-full rounded-lg border border-border-strong bg-surface-1 p-2.5 font-mono text-sm text-ink-100 placeholder-ink-400 focus:border-sky-400 focus:outline-none"
               placeholder={expectedValue}
               value={typedValue}
               onChange={(e) => setTypedValue(e.target.value)}
@@ -149,7 +151,7 @@ export function ConfirmDialog({
         )}
 
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p id="confirm-dialog-error" role="alert" className="mt-3 text-sm text-red-700">
             {error}
           </p>
         )}

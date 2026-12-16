@@ -75,7 +75,7 @@ def issue_token(
 @router.get("")
 def list_tokens(
     active: bool | None = Query(default=None),
-    limit: int | None = Query(default=None, ge=1, le=200),
+    limit: int = Query(default=100, ge=1, le=200),
     op: object = Depends(require_operator(role="ADMIN")),
     db: Session = Depends(get_db),
 ) -> BootstrapTokenListResponse:
@@ -89,9 +89,7 @@ def list_tokens(
             BootstrapToken.revoked_at.is_(None),
             BootstrapToken.expires_at > now,
         )
-    q = q.order_by(BootstrapToken.created_at.desc())
-    if limit is not None:
-        q = q.limit(limit)
+    q = q.order_by(BootstrapToken.created_at.desc()).limit(limit)
     rows = db.scalars(q).all()
     return BootstrapTokenListResponse(
         tokens=[

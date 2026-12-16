@@ -9,7 +9,11 @@ from fastapi.testclient import TestClient
 
 # Ensure a clean environment for each test session.
 _tmpdir = tempfile.mkdtemp(prefix="nimbusops-test-")
-os.environ["NIMBUSOPS_ENROLLMENT_TOKEN"] = "test-enroll-token"
+# Default enrollment mode is bootstrap (secure); legacy-path tests opt in
+# explicitly here. Token/pepper are strong test-only values (>=32 chars).
+os.environ["NIMBUSOPS_ENROLLMENT_MODE"] = "legacy"
+os.environ["NIMBUSOPS_ENROLLMENT_TOKEN"] = "test-enroll-token-0123456789abcdefXYZ"
+os.environ["NIMBUSOPS_TOKEN_PEPPER"] = "test-pepper-0123456789abcdefXYZ-456"
 os.environ["NIMBUSOPS_DATABASE_URL"] = f"sqlite:///{pathlib.Path(_tmpdir) / 'test.db'}"
 os.environ["NIMBUSOPS_CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["NIMBUSOPS_STALE_THRESHOLD_SECONDS"] = "90"
@@ -96,7 +100,7 @@ def auth_headers(host_id: str, token: str) -> dict:
 @pytest.fixture(autouse=True)
 def authenticated_reads(request, client, db_session):
     """Authenticate only GET requests in existing read-contract test modules."""
-    read_modules = {"test_hosts_telemetry", "test_host_pagination", "test_operation_history", "test_host_environment", "test_deployments", "test_host_lifecycle", "test_inventory_api", "test_agent_mode_hostout", "test_effective_status", "test_bootstrap_intent", "test_host_events"}
+    read_modules = {"test_hosts_telemetry", "test_host_pagination", "test_operation_history", "test_host_environment", "test_deployments", "test_host_lifecycle", "test_inventory_api", "test_agent_mode_hostout", "test_effective_status", "test_bootstrap_intent", "test_host_events", "test_degraded_inventory_contract"}
     if request.module.__name__.rsplit('.', 1)[-1] not in read_modules:
         yield
         return
@@ -119,3 +123,15 @@ def authenticated_reads(request, client, db_session):
     client.get = get
     yield
     client.get = original
+
+
+@pytest.fixture(autouse=True)
+def _clear_rate_limiters():
+    """Rate limiters are process-global; isolate tests from each other."""
+    from backend.app.core.ratelimit import enrollment_limiter, login_limiter
+
+    login_limiter.clear()
+    enrollment_limiter.clear()
+    yield
+    login_limiter.clear()
+    enrollment_limiter.clear()

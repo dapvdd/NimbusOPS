@@ -118,7 +118,63 @@ _INDEXES = {
     "ix_bootstrap_tokens_hostname": "CREATE INDEX IF NOT EXISTS ix_bootstrap_tokens_hostname ON bootstrap_tokens (hostname)",
     "ix_host_events_host": "CREATE INDEX IF NOT EXISTS ix_host_events_host ON host_events (host_id, at)",
     "ix_inventory_host": "CREATE UNIQUE INDEX IF NOT EXISTS ix_inventory_snapshots_host ON inventory_snapshots (host_id)",
+    # Reconciler sweep (status, timeout_at) + retention pruning.
+    "ix_ops_status_timeout": "CREATE INDEX IF NOT EXISTS ix_ops_status_timeout ON deployment_operations (status, timeout_at)",
+    "ix_ops_status_completed": "CREATE INDEX IF NOT EXISTS ix_ops_status_completed ON deployment_operations (status, completed_at)",
+    "ix_enrollment_audit_at": "CREATE INDEX IF NOT EXISTS ix_enrollment_audit_at ON enrollment_audit (at)",
 }
+
+# Additive columns added after the original phase3b shape:
+# (table, column, DDL fragment, backfill-or-None)
+_EXTRA_COLUMNS = [
+    ("operator_sessions", "last_seen_at", "TIMESTAMP", None),
+    ("inventory_snapshots", "incomplete", "BOOLEAN", "0"),
+    ("inventory_snapshots", "reported_count", "INTEGER", "0"),
+    ("inventory_snapshots", "truncated", "BOOLEAN", "0"),
+    ("inventory_snapshots", "managed_only", "BOOLEAN", "0"),
+    ("inventory_snapshots", "total_containers", "INTEGER", "0"),
+]
+
+# Unique indexes whose absence (legacy duplicates) degrades readiness.
+CRITICAL_UNIQUE_INDEXES = {
+    "deployment_operations": "ux_ops_inflight_deployment",
+    "bootstrap_tokens": "ux_bootstrap_tokens_active_hostname",
+    "inventory_snapshots": "ix_inventory_snapshots_host",
+}
+
+
+def critical_index_issues(db) -> list[str]:
+    """Reasons readiness is degraded: critical unique index missing.
+
+    Checked live against sqlite_master so a migration that skipped index
+    creation (duplicate legacy rows) is reported on every readiness probe
+    until an operator reconciles the duplicates — never just a log warning.
+    """
+    from sqlalchemy import text as _text
+
+    issues: list[str] = []
+    try:
+        tables = {
+            row[0]
+            for row in db.execute(
+                _text("SELECT name FROM sqlite_master WHERE type='table'")
+            )
+        }
+        indexes = {
+            row[0]
+            for row in db.execute(
+                _text("SELECT name FROM sqlite_master WHERE type='index'")
+            )
+        }
+    except Exception:  # noqa: BLE001 - non-sqlite or unreadable: DB check covers it
+        return issues
+    for table, index in CRITICAL_UNIQUE_INDEXES.items():
+        if table in tables and index not in indexes:
+            issues.append(
+                f"critical unique index {index} missing on {table} "
+                "(duplicate legacy rows? operator reconciliation required)"
+            )
+    return issues
 
 # RC2 F07: at most one non-terminal operation per deployment. Created
 # separately because a legacy DB may already contain duplicates produced by
@@ -208,9 +264,24 @@ def upgrade_phase3b(database_url: str | None = None) -> None:
                         text(f"UPDATE bootstrap_tokens SET {col} = {default} WHERE {col} IS NULL")
                     )
 
-        # 4. Indexes.
+        # 3c. Additive columns (session idle timeout, inventory honesty).
+        for table, col, ddl, default in _EXTRA_COLUMNS:
+            if inspect(eng).has_table(table):
+                cols = {c["name"] for c in inspect(eng).get_columns(table)}
+                if col not in cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                    logger.info("migration: added %s.%s", table, col)
+                if default is not None:
+                    conn.execute(
+                        text(f"UPDATE {table} SET {col} = {default} WHERE {col} IS NULL")
+                    )
+
+        # 4. Indexes (only for tables that exist; fresh DBs get them via
+        # create_all metadata, legacy DBs via this DDL).
         for name, ddl in _INDEXES.items():
-            conn.execute(text(ddl))
+            table = ddl.split(" ON ", 1)[1].split(" ", 1)[0]
+            if inspect(eng).has_table(table):
+                conn.execute(text(ddl))
 
         # 4b. RC2 F07 single-in-flight guard. Skip (never abort startup) when a
         # legacy database still holds duplicate in-flight rows.

@@ -193,7 +193,8 @@ def test_running_state_and_http_health_are_distinct(monkeypatch):
         return None
 
     monkeypatch.setattr(DockerExecutor, "probe_status", probe_false)
-    out = DockerExecutor(runner=r).execute(
+    # Deadline 0: this test pins the never-answers evidence, not the retry.
+    out = DockerExecutor(runner=r, probe_deadline_seconds=0).execute(
         {"op_type": "START", "deployment_id": DEP, "template": {"container_name": NAME, "host_port": 8080}}
     )
     assert out["status"] == "SUCCEEDED"

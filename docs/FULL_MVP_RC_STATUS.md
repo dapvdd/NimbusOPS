@@ -266,7 +266,7 @@ HTTP probe wording. It does not supersede historical runtime evidence.
 | Changed-view Chromium | PASS: 6 scenarios | Mocked API, UTC/Jakarta, desktop only |
 | Fresh-context scoped code review | No Critical/Important | Frontend patch only |
 | Independent guest | IN PROGRESS | New UUID/disk; installed identity/host key not yet verified |
-| Immutable image enforcement | BLOCKED | Backend/agent allowlist still literal mutable tag |
+| Immutable image enforcement | VERIFIED (code + tests) | All five catalog images are sha256 digest-pinned in `backend/app/services/deployments.py` (APPROVED_TEMPLATES/APPROVED_IMAGES) and mirrored in the agent allowlist `agent/nimbusops_agent/docker_exec.py` (APPROVED_IMAGES); exact-key digest matching rejects tags, other digests and aliases, guarded by `agent/tests/test_pinned_image_contract.py` (29 regressions, passing) and backend catalog pins in `backend/tests/test_deployments.py` |
 | Fresh-host privileged gates / clock calibration / sign-off | NOT RUN | Separate authorization required |
 
 The full local patch commit SHA is reported after committing; no new live runtime

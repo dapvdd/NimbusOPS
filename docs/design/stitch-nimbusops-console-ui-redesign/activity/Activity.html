@@ -1,0 +1,411 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Activity — NimbusOps</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-ground': '#F0F9FF',
+        'sky-wash': '#E0F2FE',
+        'surface': '#F5FAFE',
+        'on-surface': '#020617',
+        'surface-container-low': '#EAF3FB',
+        'surface-container': '#E4EFF8',
+        'on-surface-strong': '#0F172A',
+        'on-surface-secondary': '#1E293B',
+        'on-surface-muted': '#334155',
+        'outline-variant': '#BAE6FD',
+        'outline': '#7DD3FC',
+        'primary': '#0369A1',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E0F2FE',
+        'on-primary-container': '#0C4A6E',
+        'status-online': '#059669',
+        'status-online-bg': '#ECFDF5',
+        'status-online-text': '#065F46',
+        'status-stale': '#D97706',
+        'status-stale-bg': '#FFFBEB',
+        'status-stale-text': '#92400E',
+        'status-offline': '#DC2626',
+        'status-offline-bg': '#FEF2F2',
+        'status-offline-text': '#991B1B',
+        'status-info': '#0284C7',
+        'status-info-bg': '#E0F2FE',
+        'status-info-text': '#075985',
+        'status-revoked': '#7C3AED',
+        'status-revoked-bg': '#F5F3FF',
+        'status-revoked-text': '#5B21B6',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '20px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .sky-canvas-glow { background-image: radial-gradient(ellipse 80% 35% at 50% 0%, rgba(125, 211, 252, 0.25), transparent); }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-sky-ground to-sky-wash sky-canvas-glow text-on-surface font-body antialiased min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Persistent Sidebar -->
+    <aside id="app-sidebar" class="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-outline-variant lg:min-h-[1024px] flex flex-col justify-between" data-stitch-vh="lg:min-h-[1024px]===lg:min-h-screen">
+      <div>
+        <div class="px-lg py-lg border-b border-outline-variant flex items-center justify-between">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info rounded">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="shrink-0">
+              <rect x="2" y="2" width="20" height="20" rx="5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"></rect>
+              <path d="M7 14.5C7 12.8431 8.34315 11.5 10 11.5C10.35 11.5 10.686 11.56 10.998 11.671C11.495 10.398 12.735 9.5 14.182 9.5C16.069 9.5 17.6 11.031 17.6 12.918C17.6 13.063 17.591 13.206 17.573 13.346C18.382 13.68 18.95 14.474 18.95 15.4C18.95 16.615 17.965 17.6 16.75 17.6H9.7C8.209 17.6 7 16.212 7 14.5Z" fill="#0369A1"></path>
+            </svg>
+            <div>
+              <span class="font-headline text-headline-sm text-on-surface block leading-tight">NimbusOps</span>
+              <span class="font-label text-label-sm text-on-surface-muted block">Control Plane</span>
+            </div>
+          </a>
+          <button type="button" id="mobile-nav-toggle" aria-label="Toggle navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container-low border border-outline-variant text-on-surface-strong">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu</span>
+          </button>
+        </div>
+
+        <nav id="primary-nav" aria-label="Primary" class="hidden lg:block p-md space-y-xs">
+          <a href="../fleet-overview/FleetOverview.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">dns</span>
+            <span>Fleet Overview</span>
+          </a>
+          <a href="../host-detail/HostDetail.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">memory</span>
+            <span>Host Detail</span>
+          </a>
+          <a href="../applications-deployments/ApplicationsDeployments.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">deployed_code</span>
+            <span>Applications</span>
+          </a>
+          <a href="Activity.html" aria-current="page" class="flex items-center gap-sm px-md py-sm rounded bg-primary-container text-on-primary-container border border-outline-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-[18px] text-status-info" aria-hidden="true">history</span>
+            <span>Activity</span>
+          </a>
+          <a href="../control-plane/ControlPlaneHealth.html" class="flex items-center gap-sm px-md py-sm rounded text-on-surface-secondary hover:bg-surface-container-low border border-transparent font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">monitor_heart</span>
+            <span>Control Plane</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="hidden lg:block p-md border-t border-outline-variant space-y-md bg-surface-container-low/50">
+        <div>
+          <span class="font-label text-label-sm text-on-surface-muted uppercase tracking-wider block mb-xs">Operator Role</span>
+          <div class="grid grid-cols-2 gap-xs p-xs rounded bg-surface-container border border-outline-variant" role="group" aria-label="Switch operator role">
+            <button type="button" data-role-btn="ADMIN" class="px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer">ADMIN</button>
+            <button type="button" data-role-btn="VIEWER" class="px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer">VIEWER</button>
+          </div>
+          <p id="role-hint" class="font-body text-body-sm text-on-surface-muted mt-xs">Full operational control enabled.</p>
+        </div>
+        <div class="pt-sm border-t border-outline-variant flex items-center justify-between text-on-surface-muted">
+          <span class="inline-flex items-center gap-xs font-label text-label-md text-status-online-text">
+            <span class="w-2 h-2 rounded-full bg-status-online" aria-hidden="true"></span>
+            API Ready · 14ms
+          </span>
+          <a href="../login/Login.html" class="font-label text-label-md text-primary hover:underline">Sign Out</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="bg-surface border-b border-outline-variant px-lg lg:px-xl py-md flex flex-wrap items-center justify-between gap-md">
+        <div class="flex items-center gap-md">
+          <h1 class="font-headline text-headline-lg text-on-surface">Activity</h1>
+          <span id="header-role-badge" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-info-bg text-status-info-text border border-status-info/30 font-label text-label-md">Role: ADMIN</span>
+        </div>
+        <div class="flex items-center gap-sm">
+          <span id="realtime-clock" class="hidden sm:inline font-mono text-mono-sm text-on-surface-muted tabular-nums">--:--:-- UTC (--:--:-- WIB)</span>
+          <button type="button" id="refresh-activity-btn" class="inline-flex items-center gap-sm px-md py-sm rounded bg-surface text-on-surface-strong border border-outline-variant hover:bg-surface-container-low font-label text-label-lg cursor-pointer">
+            <span class="material-symbols-outlined text-[16px] text-status-info" aria-hidden="true">refresh</span>
+            <span>Refresh Log</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 px-lg lg:px-xl py-xl max-w-[1200px] w-full space-y-xl">
+        <!-- History State Preview Bar -->
+        <section aria-label="History state preview" class="flex flex-wrap items-center justify-between gap-md bg-surface-container-low border border-outline-variant rounded-md px-lg py-sm">
+          <span class="font-label text-label-md text-on-surface-strong">History State Preview:</span>
+          <div class="flex flex-wrap items-center gap-xs" role="group">
+            <button type="button" data-history-state="normal" class="px-md py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer">Normal History</button>
+            <button type="button" data-history-state="empty" class="px-md py-xs rounded-sm font-label text-label-md bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer">Empty History</button>
+            <button type="button" data-history-state="unreadable" class="px-md py-xs rounded-sm font-label text-label-md bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer">Unreadable / Unknown History</button>
+          </div>
+        </section>
+
+        <!-- Newest Operation Highlight Strip -->
+        <section id="latest-op-strip" aria-labelledby="latest-op-heading" class="bg-surface border border-outline rounded-md p-lg flex flex-col md:flex-row md:items-center justify-between gap-md">
+          <div class="space-y-xs">
+            <div class="flex items-center gap-sm">
+              <span id="latest-op-heading" class="font-label text-label-sm uppercase tracking-wider text-primary">Newest Operation</span>
+              <code class="font-mono text-mono-sm text-on-surface font-semibold">op_98F3B012</code>
+              <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-status-info-bg text-status-info-text font-label text-label-md">RUNNING</span>
+            </div>
+            <p class="font-body text-body-md text-on-surface-strong">DEPLOY_TEMPLATE (<code class="font-mono text-mono-sm">caddy-reverse-proxy:2.8</code>) on <a href="../host-detail/HostDetail.html?host=prod-jkt-01" class="font-mono text-mono-sm text-primary hover:underline">prod-jkt-01</a></p>
+          </div>
+          <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">2026-12-09 04:06:35 UTC (11:06:35 WIB)</span>
+        </section>
+
+        <!-- Status Filters with Counts -->
+        <div id="activity-filters" class="flex flex-wrap items-center gap-xs" role="group" aria-label="Filter operations by status">
+          <button type="button" data-op-filter="ALL" class="px-md py-sm rounded bg-primary text-on-primary font-label text-label-md cursor-pointer">All (7)</button>
+          <button type="button" data-op-filter="RUNNING" class="px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer">Running (1)</button>
+          <button type="button" data-op-filter="QUEUED" class="px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer">Queued (1)</button>
+          <button type="button" data-op-filter="SUCCEEDED" class="px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer">Succeeded (2)</button>
+          <button type="button" data-op-filter="FAILED" class="px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer">Failed (2)</button>
+          <button type="button" data-op-filter="UNKNOWN" class="px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer">Unknown (1)</button>
+        </div>
+
+        <!-- Empty History State -->
+        <div id="activity-empty" class="hidden bg-surface border border-outline-variant rounded-md p-2xl text-center space-y-sm">
+          <span class="material-symbols-outlined text-[32px] text-on-surface-muted" aria-hidden="true">history</span>
+          <h2 class="font-headline text-headline-sm text-on-surface">No operations recorded</h2>
+          <p class="font-body text-body-sm text-on-surface-muted">This control plane has not executed any deployments, container actions, or credential changes yet.</p>
+        </div>
+
+        <!-- Unreadable / Unknown History State (Explicitly distinct from empty!) -->
+        <div id="activity-unreadable" class="hidden bg-status-offline-bg border border-status-offline/40 rounded-md p-xl space-y-sm" role="alert">
+          <div class="flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[24px] text-status-offline" aria-hidden="true">database_off</span>
+            <h2 class="font-headline text-headline-md text-status-offline-text">Activity History Unreadable — Audit Store Error</h2>
+          </div>
+          <p class="font-body text-body-md text-on-surface-secondary">The control plane could not read the operations log (SQLite WAL checksum mismatch). This is NOT an empty history; recent operations may have occurred and remain unverified.</p>
+        </div>
+
+        <!-- Activity Table -->
+        <div id="activity-table-wrap" data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto bg-surface border border-outline-variant rounded-md">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-surface-container-low border-b border-outline-variant">
+              <tr>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Operation ID</th>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Type</th>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Host</th>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Status</th>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Timestamp (UTC / WIB)</th>
+                <th scope="col" class="px-lg py-md font-label text-label-md text-on-surface-muted">Outcome / Failure Reason</th>
+              </tr>
+            </thead>
+            <tbody id="activity-tbody" class="divide-y divide-outline-variant"></tbody>
+          </table>
+        </div>
+
+        <!-- Operation Detail Inspector -->
+        <section id="op-detail-inspector" aria-labelledby="op-insp-heading" class="bg-surface border border-outline rounded-md p-lg space-y-md">
+          <div class="flex flex-wrap items-center justify-between gap-md border-b border-outline-variant pb-sm">
+            <h2 id="op-insp-heading" class="font-headline text-headline-sm text-on-surface">Operation Detail: <code id="op-insp-id" class="font-mono text-mono-md">op_98F3B012</code></h2>
+            <span id="op-insp-actor" class="font-mono text-mono-sm text-on-surface-muted">Actor: admin@nimbusops.local (ADMIN)</span>
+          </div>
+          <dl class="grid grid-cols-1 sm:grid-cols-3 gap-md text-body-sm">
+            <div class="bg-surface-container-low border border-outline-variant rounded p-sm">
+              <dt class="font-label text-label-sm text-on-surface-muted">Operation Type &amp; Target</dt>
+              <dd id="op-insp-target" class="font-mono text-mono-sm text-on-surface mt-xs">DEPLOY_TEMPLATE · prod-jkt-01</dd>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded p-sm">
+              <dt class="font-label text-label-sm text-on-surface-muted">Timestamp (UTC / WIB)</dt>
+              <dd id="op-insp-ts" class="font-mono text-mono-sm text-on-surface tabular-nums mt-xs">--</dd>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded p-sm">
+              <dt class="font-label text-label-sm text-on-surface-muted">Evidence / Output</dt>
+              <dd id="op-insp-evidence" class="font-body text-body-sm text-on-surface-secondary mt-xs">Pulling caddy-reverse-proxy:2.8 image digest.</dd>
+            </div>
+          </dl>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-lg right-lg bg-on-surface text-surface px-lg py-md rounded-md border border-outline font-label text-label-lg z-50"></div>
+
+  <script>
+    const OPERATIONS = [
+      { id: 'op_98F3B012', type: 'DEPLOY_TEMPLATE', host: 'prod-jkt-01', status: 'RUNNING', ts: '2026-12-09 04:06:35 UTC (11:06:35 WIB)', detail: 'Pulling caddy-reverse-proxy:2.8 image digest.' },
+      { id: 'op_98F3A881', type: 'START_CONTAINER', host: 'prod-jkt-02', status: 'QUEUED', ts: '2026-12-09 04:05:50 UTC (11:05:50 WIB)', detail: 'Waiting for agent heartbeat poll.' },
+      { id: 'op_98F2E410', type: 'STOP_CONTAINER', host: 'edge-sgp-02', status: 'UNKNOWN', ts: '2026-12-09 04:00:19 UTC (11:00:19 WIB)', detail: 'Agent connection lost before exit status returned. Container state unverified.' },
+      { id: 'op_98F2A1C4', type: 'DEPLOY_TEMPLATE', host: 'prod-jkt-01', status: 'SUCCEEDED', ts: '2026-12-09 03:42:10 UTC (10:42:10 WIB)', detail: 'HTTP probe verified 200 OK in 18ms.' },
+      { id: 'op_98F1C902', type: 'DEPLOY_TEMPLATE', host: 'edge-sgp-01', status: 'FAILED', ts: '2026-12-09 03:18:44 UTC (10:18:44 WIB)', detail: 'Blocked by Docker authorization gate: host socket access not authorized.' },
+      { id: 'op_98F18011', type: 'REVOKE_TOKEN', host: 'worker-fra-04', status: 'SUCCEEDED', ts: '2026-12-09 01:55:12 UTC (08:55:12 WIB)', detail: 'Agent credential invalidated by admin.' },
+      { id: 'op_98F11004', type: 'DEPLOY_TEMPLATE', host: 'db-jkt-03', status: 'FAILED', ts: '2026-12-09 01:12:03 UTC (08:12:03 WIB)', detail: 'Host unreachable: heartbeat timeout exceeded 900s.' }
+    ];
+
+    let activeFilter = 'ALL';
+    let currentRole = 'ADMIN';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlRole = params.get('role');
+      const saved = sessionStorage.getItem('nimbus_role');
+      if (urlRole === 'VIEWER' || urlRole === 'ADMIN') {
+        currentRole = urlRole;
+        sessionStorage.setItem('nimbus_role', urlRole);
+      } else if (saved === 'VIEWER' || saved === 'ADMIN') {
+        currentRole = saved;
+      }
+    } catch (e) {}
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function statusPill(s) {
+      const map = {
+        SUCCEEDED: 'bg-status-online-bg text-status-online-text border-status-online/30',
+        RUNNING: 'bg-status-info-bg text-status-info-text border-status-info/30',
+        QUEUED: 'bg-status-stale-bg text-status-stale-text border-status-stale/30',
+        FAILED: 'bg-status-offline-bg text-status-offline-text border-status-offline/30',
+        UNKNOWN: 'bg-surface-container text-on-surface-secondary border-outline-variant'
+      };
+      return `<span class="inline-flex items-center px-sm py-xs rounded-sm border ${map[s]} font-label text-label-md">${s}</span>`;
+    }
+
+    function renderActivity() {
+      const rows = activeFilter === 'ALL' ? OPERATIONS : OPERATIONS.filter(o => o.status === activeFilter);
+      document.getElementById('activity-tbody').innerHTML = rows.map((o, idx) => `
+        <tr onclick="inspectOp(${idx})" class="hover:bg-surface-container-low/60 cursor-pointer transition-colors duration-state-change">
+          <td class="px-lg py-md font-mono text-mono-sm text-on-surface font-semibold">${o.id}</td>
+          <td class="px-lg py-md font-mono text-mono-sm text-on-surface-secondary">${o.type}</td>
+          <td class="px-lg py-md"><a href="../host-detail/HostDetail.html?host=${o.host}" class="font-mono text-mono-sm text-primary hover:underline">${o.host}</a></td>
+          <td class="px-lg py-md">${statusPill(o.status)}</td>
+          <td class="px-lg py-md font-mono text-mono-sm text-on-surface-muted tabular-nums">${o.ts}</td>
+          <td class="px-lg py-md font-body text-body-sm ${o.status === 'FAILED' ? 'text-status-offline-text' : 'text-on-surface-secondary'}">${o.detail}</td>
+        </tr>
+      `).join('');
+    }
+
+    function setHistoryState(state) {
+      document.querySelectorAll('[data-history-state]').forEach(b => {
+        b.className = b.dataset.historyState === state
+          ? 'px-md py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer'
+          : 'px-md py-xs rounded-sm font-label text-label-md bg-surface text-on-surface-secondary border border-outline-variant cursor-pointer';
+      });
+      document.getElementById('latest-op-strip').classList.toggle('hidden', state !== 'normal');
+      document.getElementById('activity-filters').classList.toggle('hidden', state !== 'normal');
+      document.getElementById('activity-table-wrap').classList.toggle('hidden', state !== 'normal');
+      document.getElementById('activity-empty').classList.toggle('hidden', state !== 'empty');
+      document.getElementById('activity-unreadable').classList.toggle('hidden', state !== 'unreadable');
+    }
+
+    function applyRole(role) {
+      currentRole = role;
+      try { sessionStorage.setItem('nimbus_role', role); } catch (e) {}
+      document.querySelectorAll('[data-role-btn]').forEach(btn => {
+        btn.className = btn.dataset.roleBtn === role
+          ? 'px-sm py-xs rounded-sm font-label text-label-md bg-primary text-on-primary cursor-pointer'
+          : 'px-sm py-xs rounded-sm font-label text-label-md text-on-surface-secondary hover:bg-surface cursor-pointer';
+      });
+      document.getElementById('role-hint').textContent = role === 'ADMIN' ? 'Full operational control enabled.' : 'Read-only mode: write actions blocked.';
+      document.getElementById('header-role-badge').textContent = role === 'ADMIN' ? 'Role: ADMIN' : 'Role: VIEWER (Read-only)';
+    }
+
+    document.querySelectorAll('[data-role-btn]').forEach(btn => btn.addEventListener('click', () => { applyRole(btn.dataset.roleBtn); showToast(`Switched to ${btn.dataset.roleBtn} role`); }));
+    document.querySelectorAll('[data-history-state]').forEach(btn => btn.addEventListener('click', () => setHistoryState(btn.dataset.historyState)));
+    document.querySelectorAll('[data-op-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.opFilter;
+        document.querySelectorAll('[data-op-filter]').forEach(b => {
+          b.className = b.dataset.opFilter === activeFilter
+            ? 'px-md py-sm rounded bg-primary text-on-primary font-label text-label-md cursor-pointer'
+            : 'px-md py-sm rounded bg-surface text-on-surface-secondary border border-outline-variant font-label text-label-md cursor-pointer';
+        });
+        renderActivity();
+      });
+    });
+
+    function formatUtcWib(date) {
+      const pad = n => String(n).padStart(2, '0');
+      const utc = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} UTC`;
+      const wibDate = new Date(date.getTime() + 7 * 3600 * 1000);
+      const wib = `${pad(wibDate.getUTCHours())}:${pad(wibDate.getUTCMinutes())}:${pad(wibDate.getUTCSeconds())} WIB`;
+      return `${utc} (${wib})`;
+    }
+
+    let selectedOpIdx = 0;
+    function inspectOp(idx) {
+      selectedOpIdx = idx;
+      const o = OPERATIONS[idx] || OPERATIONS[0];
+      document.getElementById('op-insp-id').textContent = o.id;
+      document.getElementById('op-insp-target').textContent = `${o.type} · ${o.host}`;
+      document.getElementById('op-insp-ts').textContent = formatUtcWib(new Date(Date.now() - (idx * 240 + 5) * 1000));
+      document.getElementById('op-insp-evidence').textContent = o.detail;
+    }
+
+    function tickClock() {
+      const el = document.getElementById('realtime-clock');
+      if (el) el.textContent = formatUtcWib(new Date());
+      inspectOp(selectedOpIdx);
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    document.getElementById('refresh-activity-btn').addEventListener('click', () => showToast(`Activity log refreshed · ${formatUtcWib(new Date())}`));
+    document.getElementById('mobile-nav-toggle').addEventListener('click', () => document.getElementById('primary-nav').classList.toggle('hidden'));
+
+    applyRole(currentRole);
+    renderActivity();
+  </script>
+
+
+</body></html>

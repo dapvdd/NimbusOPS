@@ -3,6 +3,7 @@
 // undeclared identifier returns "undefined" instead of throwing.
 declare const __NIMBUSOPS_BUILD_SHA__: string | undefined;
 declare const __NIMBUSOPS_BUILD_BRANCH__: string | undefined;
+declare const __NIMBUSOPS_FRONTEND_VERSION__: string | undefined;
 
 export const DEV_UNBUILT = "dev — unbuilt";
 
@@ -22,3 +23,12 @@ export function displayBuild(build: string | null | undefined, branch?: string |
   if (br && br !== "HEAD" && sha !== DEV_UNBUILT) return `${sha} (${br})`;
   return sha;
 }
+
+/**
+ * Frontend package version, injected from package.json at build time so the
+ * UI can never drift from the shipped package version.
+ */
+export const frontendVersion: string =
+  typeof __NIMBUSOPS_FRONTEND_VERSION__ === "string" && __NIMBUSOPS_FRONTEND_VERSION__.trim() !== ""
+    ? __NIMBUSOPS_FRONTEND_VERSION__
+    : "unknown";

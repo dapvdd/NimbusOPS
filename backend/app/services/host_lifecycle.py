@@ -87,7 +87,7 @@ def rotate_credential(db: Session, host_id: str, actor: str, grace_period_second
     host = db.get(Host, host_id)
     if host is None:
         raise ApiError(404, ErrorCode.HOST_NOT_FOUND, f"host {host_id} not found")
-    if host.is_revoked:
+    if bool(host.is_revoked) or host.enrollment_status == "REVOKED":
         raise ApiError(409, ErrorCode.HOST_REVOKED, "cannot rotate a revoked host; re-enroll instead")
 
     grace = int(grace_period_seconds if grace_period_seconds is not None else get_settings().credential_rotation_grace_seconds)

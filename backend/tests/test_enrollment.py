@@ -15,14 +15,13 @@ def test_health_ok(client):
 def test_enroll_without_token_configured_fails(client, monkeypatch):
     from backend.app.core.config import get_settings
 
-    get_settings().enrollment_token = ""
+    monkeypatch.setattr(get_settings(), "enrollment_token", "")
     resp = client.post(
         "/api/v1/agents/enroll",
         json={"hostname": "h", "enrollment_token": "whatever"},
     )
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "ENROLLMENT_DISABLED"
-    get_settings().enrollment_token = "test-enroll-token"
 
 
 def test_enroll_with_wrong_token_rejected(client, enroll_token):

@@ -44,7 +44,7 @@ export function guidanceFor(failure: unknown): ErrorGuidance {
   if (kind === "network") {
     return {
       title: "Cannot reach NimbusOps server",
-      detail: "Cannot reach the API. Check service, URL, or proxy connection.",
+      detail: "Cannot reach the API at this origin. The console and API must be served same-origin (or proxied as one); check the API service, reverse proxy, and session-cookie settings, then retry.",
       surface: "browser",
       retryable: true,
       action: {

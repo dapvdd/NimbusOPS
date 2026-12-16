@@ -1,147 +1,122 @@
-# NimbusOps Local Development Guide (Phases 1–2)
-
-Complete setup for the single-host monitoring stack (Phase 1) and the
-Docker deployment MVP (Phase 2): FastAPI control server, React dashboard,
-and the NimbusOps host agent.
+# Development
 
 ## Prerequisites
 
-- Python 3.11+ (3.13 used during development)
-- Node.js 20+ (24 used during development)
-- Docker Engine (Phase 2 deployment features only) — OPTIONAL. Monitoring
-  works without it; deployment operations report `DOCKER_UNAVAILABLE`.
-  On the development machine Docker was NOT available; see
-  docs/PHASE2_VERIFICATION.md.
-- No global installs: everything lives in a repo-local virtualenv and
-  `frontend/node_modules`.
+- Python 3.13 (CI pins 3.13.7), Node 24 (engines: `^20.19.0 || >=22.12.0`),
+  Docker only for real deployment/lifecycle validation.
 
-## 1. Backend (control server)
+## Backend + agent
 
 ```bash
-# From the repository root
 python -m venv .venv
-# Windows: .venv\Scripts\python -m pip install -r backend/requirements.txt
-# Linux/macOS:
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/pip install -c backend/constraints.txt -r backend/requirements.txt -r agent/requirements.txt
 
-# Configure (placeholders are safe; the SQLite DB is created on startup)
-cp backend/.env.example backend/.env
-# Edit backend/.env: set NIMBUSOPS_ENROLLMENT_TOKEN to a long random value
+# Required in the default bootstrap enrollment mode (never commit real values):
+export NIMBUSOPS_TOKEN_PEPPER="$(openssl rand -hex 32)"
+export NIMBUSOPS_ENROLLMENT_MODE=bootstrap
+export NIMBUSOPS_SESSION_COOKIE_SECURE=false   # loopback HTTP preview only
+export NIMBUSOPS_BROWSER_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+export NIMBUSOPS_CORS_ORIGINS=http://localhost:5173
+
+.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Start the API (from `backend/`):
+Dependencies: direct pins in `backend/requirements.txt` (fastapi 0.133.1,
+starlette 1.3.1, …), full resolved set in `backend/constraints.txt`.
+After any dependency change (including Dependabot PRs), regenerate the
+constraints from a clean install and re-run the audit job locally:
+`pip-audit -r backend/requirements.txt -r agent/requirements.txt`.
 
-```bash
-# Windows: ..\.venv\Scripts\python -m uvicorn app.main:app --port 8000
-..\.venv\bin\python -m uvicorn app.main:app --port 8000
+There is no default operator. Create the first ADMIN directly in the DB:
+
+```python
+from backend.app.core.db import session_scope
+from backend.app.core.security import hash_operator_password
+from backend.app.models import Operator
+with session_scope() as db:
+    db.add(Operator(username="admin",
+                    password_hash=hash_operator_password("<pw>"), role="ADMIN"))
 ```
 
-Verify: <http://127.0.0.1:8000/api/v1/health> → `{"status":"ok",...}`.
-Interactive API docs: <http://127.0.0.1:8000/api/docs>.
-
-The SQLite database (`backend/nimbusops.db`) is created automatically on
-first start. Delete the file to reset all state.
-
-## 2. Frontend (dashboard)
+## Frontend
 
 ```bash
 cd frontend
-npm install
-npm run dev       # http://localhost:5173, proxies /api to 127.0.0.1:8000
+npm ci
+npm run dev     # Vite dev server; same-origin /api/v1 contract in production
+npm test        # Vitest 4
+npm run build   # tsc -b && vite build
+npm audit --audit-level=high
 ```
 
-Production build: `npm run build` (output in `frontend/dist/`).
+Stack: React 18, react-router 7, Vite 7, TypeScript, Tailwind 3.
 
-## 3. Agent (runs on the managed Linux host)
-
-On the Ubuntu VM (or locally for a smoke test on another OS):
+## Agent (local smoke)
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r agent/requirements.txt
-
-# Point at the control server; token must match the server's
-# NIMBUSOPS_ENROLLMENT_TOKEN for the first enrollment.
-export NIMBUSOPS_AGENT_SERVER_URL=http://<server-ip>:8000
-export NIMBUSOPS_AGENT_ENROLLMENT_TOKEN=<same-as-server>
-export NIMBUSOPS_AGENT_INTERVAL=30
-
-cd agent
-../.venv/bin/python -m nimbusops_agent.main
+# Issue a bootstrap token in the UI first; pass it via file/env, never argv.
+printf '%s' '<bootstrap token>' > /tmp/bootstrap.token && chmod 600 /tmp/bootstrap.token
+.venv/bin/python -m nimbusops_agent --server-url http://127.0.0.1:8000 \
+  --bootstrap-token-file /tmp/bootstrap.token --telemetry-only
 ```
 
-First run enrolls the agent and stores its identity (host_id + agent
-token) in `~/.nimbusops/agent.json` (mode 0600 on Linux). Later runs
-reuse that identity; the enrollment token is not needed again.
+Plain HTTP is accepted only for loopback servers. For a non-loopback dev
+server use HTTPS, or explicitly opt in with
+`NIMBUSOPS_AGENT_ALLOW_INSECURE_HTTP=true` (credentials exposed; dev only).
+Agent version is `1.0.0rc2` (`agent/nimbusops_agent/__init__.py`); after
+changing agent source, rebuild the release bundle (below) or
+`test_tls_release.py` fails — by design.
 
-Loopback `http://127.0.0.1` is acceptable only for local development.
-Across machines/networks the server must be behind HTTPS or a secure
-private tunnel — the agent does not negotiate TLS itself.
-
-`--once` runs a single heartbeat+telemetry cycle and exits (useful for
-smoke tests). `Ctrl+C` stops the agent gracefully.
-
-### Docker deployment features (Phase 2)
-
-When the managed host has a working Docker Engine, the agent picks up
-approved operations (deploy/start/stop) each polling cycle — no extra
-flags. Requirements on the managed host:
-
-- `docker` CLI on the agent's PATH, daemon reachable (no root required
-  beyond normal Docker group membership).
-- Outbound HTTP to the control server only; no inbound ports; the Docker
-  socket is never exposed over TCP by NimbusOps.
-- The agent touches only containers named `nimbusops-*` and only the
-  approved `nginx-demo` template (image `nginx:1.27-alpine`, published on
-  host port 8080). Nothing else on the host's Docker is modified.
-
-When Docker is absent/broken, deployment operations report
-`DOCKER_UNAVAILABLE`/`DOCKER_FAILURE` and monitoring continues unaffected.
-
-### systemd service (example only — review before any real install)
-
-See `agent/nimbusops-agent.service.example`. It is a template: adjust
-paths and user, and do not enable it on machines you do not control.
-
-## 4. Running the tests
+## Agent release bundle
 
 ```bash
-# Backend + agent + integration (from repo root)
-.venv/Scripts/python -m pytest            # Windows
-.venv/bin/python -m pytest                # Linux/macOS
-
-# Frontend (from frontend/)
-npm test
-
-# Frontend production build (type-checks as a side effect)
-npm run build
+.venv/bin/python -m deploy.rebuild_agent_release \
+  frontend/public/releases/nimbusops-agent-1.0.0rc2-debian1-linux-amd64.tar.gz \
+  frontend/public/releases/nimbusops-agent-1.0.0rc2-debian1-linux-amd64.tar.gz
 ```
 
-The integration suite starts a real uvicorn server on `127.0.0.1:8991`
-(Phase 1) and `127.0.0.1:8992` (Phase 2) and drives them with the real
-agent code. Phase 2 integration mocks only the Docker executor boundary
-(no Docker Engine on the development machine — labeled MOCKED); everything
-else is real HTTP/SQLite/protocol. It does NOT require an Ubuntu VM; the
-Ubuntu + real-Docker verification is tracked separately in the docs.
+The script reuses the previous bundle's pinned wheels and prints the new
+SHA-256. Update `AGENT_RELEASE`/`AGENT_SHA256` in
+`backend/app/provisioning/ssh.py` **and** `frontend/src/lib/agentCommands.ts`
+to the same values, verify `backend/tests/test_tls_release.py`, and only
+then delete the superseded tarball.
 
-## 5. Full local stack (all three components)
+## Docker (backend)
 
-1. Terminal 1 — backend (see §1), port 8000.
-2. Terminal 2 — frontend dev server (see §2), port 5173.
-3. Terminal 3 — agent (see §3) with `NIMBUSOPS_AGENT_SERVER_URL=http://127.0.0.1:8000`.
+```bash
+cp deploy/examples/backend.env.example .env   # substitute tokens, chmod 600
+docker compose up -d --build                  # API on 127.0.0.1:8000 only
+curl http://127.0.0.1:8000/api/v1/health
+```
 
-Open <http://localhost:5173>: the Overview shows the enrolled host with
-live CPU/RAM/disk telemetry updating every 30 seconds. The Applications
-view deploys/starts/stops the approved Nginx demo (requires Docker on the
-agent host; the deployed app answers on <http://localhost:8080>).
+The image is multi-stage `python:3.13-slim`, non-root, read-only FS, no
+Docker socket. Serve the built SPA + API under one origin with a TLS
+reverse proxy (see `deploy/examples/Caddyfile.example`).
 
-## 6. Configuration reference
+## Tests & CI
 
-Server (`backend/.env`, prefix `NIMBUSOPS_`): see `backend/.env.example`.
-Agent (env or flags): see `agent/.env.example`.
+```bash
+.venv/bin/python -m pytest -q                          # backend + agent + integration
+.venv/bin/python -m pytest -q scripts/p0/always_on/tests
+cd frontend && npm test && npx tsc -b && npx vite build
+```
 
-## 7. Resetting state
+CI (`.github/workflows/ci.yml`, read-only permissions, SHA-pinned actions):
+Python tests, backend-only install/import guard, frontend tests, frontend
+build, dependency audit (pip-audit + `npm audit --audit-level=high`), and
+the p0 always-on Python tests. The p0 shell tests need root on a disposable
+Linux host and the `.ps1` tests need Windows, so they stay manual runbook
+steps. Dependabot watches pip (backend + agent), npm (frontend), and
+GitHub Actions weekly.
 
-- Stop the agent; delete `backend/nimbusops.db`; restart the backend.
-- Agent re-enrollment: delete `~/.nimbusops/agent.json` on the host and
-  restart the agent (rotates the agent token; the host keeps its UUID).
+## Backup / restore
+
+```bash
+.venv/bin/python scripts/backup_sqlite.py backup \
+  --db backend/nimbusops.db --out-dir backups --keep 14
+# restore (server stopped):
+.venv/bin/python scripts/backup_sqlite.py restore \
+  --snapshot backups/nimbusops-<stamp>.db --db backend/nimbusops.db
+```
+
+See `docs/BACKUP_RESTORE.md`.

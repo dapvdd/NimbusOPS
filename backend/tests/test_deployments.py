@@ -276,7 +276,7 @@ def test_normal_deploy_delivers_pinned_image_accepted_by_agent(client, online_ho
     executor = DockerExecutor(runner=runner)
     monkeypatch.setattr(executor, "probe_http", lambda port: True)
     assert executor.execute(command)["status"] == "SUCCEEDED"
-    assert ["docker", "pull", image] in runner.calls
+    assert ["docker", "pull", "--platform", "linux/amd64", image] in runner.calls
     assert next(argv for argv in runner.calls if argv[:2] == ["docker", "run"])[-1] == image
 
 
@@ -388,7 +388,7 @@ def test_redeploy_after_terminal_operation_creates_new_operation(client, online_
     cmd = next(c for c in poll.json()["commands"] if c["id"] == op_id)
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {"container_id": "abc123"}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_id": "abc123"}},
         headers=auth_headers(host_id, token),
     )
     # Second deploy now creates a NEW operation for the SAME deployment.
@@ -449,7 +449,7 @@ def test_result_validation_rejects_bad_status(client, online_host):
     client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token))
     resp = client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "TOTALLY_BOGUS"},
+        json={"claim_generation": 1, "status": "TOTALLY_BOGUS"},
         headers=auth_headers(host_id, token),
     )
     assert resp.status_code == 422
@@ -459,7 +459,7 @@ def test_result_unknown_command_404(client, online_host):
     host_id, token = online_host
     resp = client.post(
         "/api/v1/agents/commands/does-not-exist/result",
-        json={"status": "SUCCEEDED", "result": {}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {}},
         headers=auth_headers(host_id, token),
     )
     assert resp.status_code == 404
@@ -480,7 +480,7 @@ def test_result_wrong_host_403(client, enroll_token):
     client.post("/api/v1/agents/commands/poll", headers=auth_headers(a_id, a_tok))
     resp = client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {}},
         headers=auth_headers(b_id, b_tok),
     )
     assert resp.status_code == 403
@@ -497,7 +497,7 @@ def test_stop_then_start_lifecycle(client, online_host):
     client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token))
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
         headers=auth_headers(host_id, token),
     )
     # Stop the deployment (operator auth required in Phase 3B).
@@ -537,7 +537,7 @@ def test_lifecycle_commands_carry_template_payload(client, online_host):
     op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
         headers=auth_headers(host_id, token),
     )
     for lifecycle in ("stop", "start"):
@@ -556,7 +556,7 @@ def test_lifecycle_commands_carry_template_payload(client, online_host):
         # Complete it so the next lifecycle op is queueable.
         client.post(
             f"/api/v1/agents/commands/{cmd['id']}/result",
-            json={"status": "SUCCEEDED", "result": {"container_state": "EXITED", "http_ok": None}},
+            json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "EXITED", "http_ok": None}},
             headers=auth_headers(host_id, token),
         )
 
@@ -568,8 +568,10 @@ def test_managed_apps_keep_distinct_probe_urls_despite_registered_access_url(cli
     nginx and whoami both show http://127.0.0.1:53077/. Each deployment now
     reports its own probe URL, always built from the template's host port;
     the agent-reported URL is evidence only (the agent can report the
-    container port, e.g. 8080, which must never become the dashboard link),
-    and app_url matches probe_url.
+    container port, e.g. 8080, which must never become the dashboard link).
+    app_url uses the registered host (127.0.0.1) with each template's own
+    host port, so deployments stay distinct and never collapse onto the
+    single per-host override address.
     """
     import json
     from dataclasses import asdict
@@ -595,17 +597,17 @@ def test_managed_apps_keep_distinct_probe_urls_despite_registered_access_url(cli
     op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200, "app_url": "http://localhost:8080/"}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200, "app_url": "http://localhost:8080/"}},
         headers=auth_headers(host_id, token),
     )
     apps = client.get("/api/v1/applications").json()["applications"]
     nginx = next(item for item in apps if item["deployment_id"] == nginx_id)
     whoami = next(item for item in apps if item["deployment_id"] == whoami_id)
     assert nginx["probe_url"] == "http://localhost:18080/"
-    assert nginx["app_url"] == nginx["probe_url"]
+    assert nginx["app_url"] == "http://127.0.0.1:18080/"
     assert whoami["probe_url"] == "http://localhost:18081/"
-    assert whoami["app_url"] == whoami["probe_url"]
-    assert nginx["probe_url"] != whoami["probe_url"]
+    assert whoami["app_url"] == "http://127.0.0.1:18081/"
+    assert nginx["app_url"] != whoami["app_url"]
 
 
 def test_container_state_reports_exact_http_status(client, online_host):
@@ -614,7 +616,7 @@ def test_container_state_reports_exact_http_status(client, online_host):
     op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True, "http_status": 200}},
         headers=auth_headers(host_id, token),
     )
     body = client.get(f"/api/v1/applications/{dep_id}/container-state").json()
@@ -645,7 +647,7 @@ def test_operation_states_transitions_visible(client, online_host):
     assert op["status"] == "RUNNING"
     client.post(
         f"/api/v1/agents/commands/{op_id}/result",
-        json={"status": "FAILED", "error_code": "DOCKER_FAILURE", "error_message": "pull failed"},
+        json={"claim_generation": 1, "status": "FAILED", "error_code": "DOCKER_FAILURE", "error_message": "pull failed"},
         headers=auth_headers(host_id, token),
     )
     op = client.get(f"/api/v1/operations/{op_id}").json()
@@ -684,3 +686,186 @@ def test_unauthed_mutation_rejected(client, online_host):
         json={"host_id": host_id, "template_key": "nginx-demo"},
     )
     assert ok.status_code == 202
+
+
+# ------------------------------------------------------------ F2: REMOVE op
+
+
+def test_deploy_then_remove_end_to_end(client, online_host):
+    """F2: deploy -> agent SUCCEEDED -> REMOVE -> agent SUCCEEDED -> row gone.
+
+    The REMOVE operation follows the existing lifecycle pattern exactly:
+    202 QUEUED for ADMIN with docker_enabled, claim via poll, first-write-wins
+    result. On a SUCCEEDED REMOVE the ManagedDeployment row is deleted so the
+    managed-app list becomes empty; history rows survive (FK cascade is
+    explicit on delete only).
+    """
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    # Applications list shows one app before removal.
+    assert client.get("/api/v1/applications").json()["count"] == 1
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    assert body["status"] == "QUEUED"
+    assert body["op_type"] == "REMOVE"
+    assert body["deployment_id"] == dep_id
+
+    # Agent claims the REMOVE and reports success (already-absent is also fine).
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == body["operation_id"])
+    assert cmd["op_type"] == "REMOVE"
+    assert cmd["template"]["container_name"].startswith("nimbusops-")
+    result = client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"already_absent": False}},
+        headers=auth_headers(host_id, token),
+    )
+    assert result.status_code == 200
+    assert result.json()["status"] == "SUCCEEDED"
+
+    # The deployment row is gone: list is empty, detail 404.
+    assert client.get("/api/v1/applications").json()["count"] == 0
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 404
+    # The append-only host audit trail records the retirement (the operation
+    # rows cascade with the deployment row by the pre-existing semantics).
+    events = client.get(f"/api/v1/hosts/{host_id}/events").json()
+    removal_events = [e for e in events["events"] if e["event"] == "DEPLOYMENT_REMOVED"]
+    assert removal_events, f"expected DEPLOYMENT_REMOVED in host events: {events}"
+    assert dep_id in (removal_events[0]["detail"] or "")
+
+
+def test_remove_failed_keeps_deployment_row(client, online_host):
+    """F2: a FAILED/UNKNOWN REMOVE never deletes the deployment row."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 202
+    remove_op_id = resp.json()["operation_id"]
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == remove_op_id)
+    # Agent reports failure: container belongs to someone else, row must stay.
+    client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={
+            "status": "FAILED",
+            "error_code": "UNAPPROVED_OPERATION",
+            "error_message": "container not owned by this deployment",
+        },
+        headers=auth_headers(host_id, token),
+    )
+    assert client.get("/api/v1/applications").json()["count"] == 1
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 200
+
+
+def test_remove_requires_auth_and_existing_deployment(client, online_host):
+    """F2: REMOVE follows the same gates: 401 unauthenticated, 404 unknown."""
+    unauth = client.post("/api/v1/applications/no-such-deployment/remove")
+    assert unauth.status_code == 401
+    assert unauth.json()["error"]["code"] == "OPERATOR_AUTH_REQUIRED"
+
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    unknown = client.post(
+        "/api/v1/applications/no-such-deployment/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert unknown.status_code == 404
+
+
+def test_remove_gated_by_docker_enabled(client, online_host):
+    """F2: REMOVE on a docker-disabled host is 403 DOCKER_NOT_AUTHORIZED (no op row)."""
+    from backend.tests.test_docker_authz import _login_admin
+
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    # Disable Docker again: REMOVE must be refused like other lifecycle ops.
+    admin = _login_admin(client)
+    from backend.tests.test_docker_authz import _patch_docker
+
+    assert _patch_docker(client, admin, host_id, False).status_code == 200
+    resp = client.post(
+        f"/api/v1/applications/{dep_id}/remove",
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "DOCKER_NOT_AUTHORIZED"
+
+
+def test_remove_dedup_inflight(client, online_host):
+    """F2: a second REMOVE while one is in-flight returns the SAME operation."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    first = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"})
+    assert first.status_code == 202
+    second = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"})
+    assert second.status_code == 202
+    assert second.json()["deduplicated"] is True
+    assert second.json()["operation_id"] == first.json()["operation_id"]
+
+
+def test_remove_unknown_result_keeps_row(client, online_host):
+    """F2: UNKNOWN remove outcome keeps the row (only SUCCEEDED deletes)."""
+    host_id, token = online_host
+    dep_id = deploy(client, host_id).json()["deployment_id"]
+    op_id = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()["commands"][0]["id"]
+    client.post(
+        f"/api/v1/agents/commands/{op_id}/result",
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"container_state": "RUNNING", "http_ok": True}},
+        headers=auth_headers(host_id, token),
+    )
+    from backend.tests.test_docker_authz import _login_admin
+
+    admin = _login_admin(client)
+    remove_op = client.post(f"/api/v1/applications/{dep_id}/remove", headers={"Authorization": f"Bearer {admin}"}).json()
+    poll = client.post("/api/v1/agents/commands/poll", headers=auth_headers(host_id, token)).json()
+    cmd = next(c for c in poll["commands"] if c["id"] == remove_op["operation_id"])
+    client.post(
+        f"/api/v1/agents/commands/{cmd['id']}/result",
+        json={"claim_generation": 1, "status": "UNKNOWN", "error_code": "TIMEOUT"},
+        headers=auth_headers(host_id, token),
+    )
+    assert client.get("/api/v1/applications").json()["count"] == 1
+    assert client.get(f"/api/v1/applications/{dep_id}/container-state").status_code == 200

@@ -17,8 +17,14 @@ from ..core.codes import ErrorCode
 from ..core.config import get_settings
 from ..core.db import get_db
 from ..core.errors import ApiError
-from ..core.security import generate_agent_token, hash_session_token, verify_operator_password
-from ..models import Operator, OperatorSession
+from ..core.ratelimit import audit_write_allowed, incr_metric, login_limiter
+from ..core.security import (
+    generate_agent_token,
+    hash_session_token,
+    verify_dummy_password,
+    verify_operator_password,
+)
+from ..models import HostEvent, Operator, OperatorSession
 from ..schemas import (
     LoginRequest,
     LoginResponse,
@@ -63,63 +69,66 @@ def require_read(request: Request, db: Session = Depends(get_db)) -> None:
     # Anonymous probes for load balancers: liveness (/health) and the
     # readiness probe (/ready — 503 as data, see public.readiness). The
     # retired "/readiness" alias no longer exists and is no longer exempted.
-    if request.url.path in ("/api/v1/health", "/api/v1/ready"):
+    # Auth-exemption decisions use the ASGI scope path, never request.url:
+    # a crafted Host header (Starlette BadHost, CVE-2026-48710) must not be
+    # able to shift URL parsing so a protected path looks exempt.
+    if request.scope.get("path") in ("/api/v1/health", "/api/v1/ready"):
         return
-    if request.method == "GET":
+    # HEAD returns the same headers as GET and must not bypass auth.
+    if request.method in ("GET", "HEAD"):
         resolve_request(request, db, request.headers.get("authorization"))
 
 
 # -------------------------------------------------------------------------
-# Phase 6: login rate limiting — per-username sliding window (in-memory).
+# Login rate limiting — per (username, IP) + per-IP ceiling (in-memory).
 #
-# Single-process control plane (uvicorn, one worker) makes in-memory state
-# sufficient; a multi-worker deployment would need shared state (documented
-# limitation in the release notes). Bounded memory: at most one deque per
-# username seen, pruned on access.
+# Keying by (username, IP) instead of username alone means an attacker
+# cannot lock a victim out from another address; the per-IP ceiling still
+# bounds credential stuffing from one source. Distributed attacks across
+# many IPs are bounded only by password strength + audit (documented
+# limitation). In-memory = per-process; multi-worker needs shared state.
 # -------------------------------------------------------------------------
-from collections import deque  # noqa: E402
-from threading import Lock  # noqa: E402
-
-# Bounded: at most _MAX_TRACKED_USERNAMES usernames tracked at once (the
-# window deques are small). Prevents unbounded memory growth from attackers
-# rotating unique usernames (review finding, Phase 6).
-_MAX_TRACKED_USERNAMES = 10_000
-_login_attempts: dict[str, deque[datetime]] = {}
-_login_lock = Lock()
 
 
-def _check_login_rate(username: str) -> None:
-    """Raise 429 RATE_LIMITED when the username exceeded its attempt budget."""
+def _client_ip(request: Request | None) -> str:
+    if request is not None and request.client is not None:
+        return request.client.host or "unknown"
+    return "unknown"
+
+
+def _check_login_rate(username: str, ip: str) -> None:
+    """Raise 429 when this (username, IP) or the IP exceeded its budget."""
     settings = get_settings()
-    now = _now()
-    window = timedelta(seconds=settings.login_rate_limit_window_seconds)
-    with _login_lock:
-        if (
-            username not in _login_attempts
-            and len(_login_attempts) >= _MAX_TRACKED_USERNAMES
-        ):
-            # Evict expired entries wholesale; if still full, drop the oldest.
-            for key in list(_login_attempts.keys()):
-                dq = _login_attempts[key]
-                if not dq or now - dq[-1] > window:
-                    del _login_attempts[key]
-            while len(_login_attempts) >= _MAX_TRACKED_USERNAMES:
-                _login_attempts.pop(next(iter(_login_attempts)))
-        attempts = _login_attempts.setdefault(username, deque())
-        while attempts and now - attempts[0] > window:
-            attempts.popleft()
-        if len(attempts) >= settings.login_rate_limit_attempts:
-            # Generic body: identical for known/unknown usernames so the limit
-            # response is not a username-existence oracle (review finding).
-            raise ApiError(429, ErrorCode.RATE_LIMITED,
-                           "too many login attempts; retry later")
-        attempts.append(now)
+    window = settings.login_rate_limit_window_seconds
+    user_ok = login_limiter.allow(
+        f"login:user:{username.lower()}:{ip}",
+        settings.login_rate_limit_attempts, window)
+    ip_ok = login_limiter.allow(
+        f"login:ip:{ip}", settings.login_rate_limit_ip_attempts, window)
+    if not (user_ok and ip_ok):
+        # Generic body: identical for known/unknown usernames so the limit
+        # response is not a username-existence oracle.
+        raise ApiError(429, ErrorCode.RATE_LIMITED,
+                       "too many login attempts; retry later")
 
 
-def _reset_login_rate(username: str) -> None:
-    """Clear the failure window after a successful login."""
-    with _login_lock:
-        _login_attempts.pop(username, None)
+def _reset_login_rate(username: str, ip: str) -> None:
+    """Clear the (username, IP) failure window after a successful login."""
+    login_limiter.reset(f"login:user:{username.lower()}:{ip}")
+
+
+def _audit_login(db: Session, username: str, ip: str, success: bool) -> None:
+    """Persist login audit (no secrets); failures are anti-flood sampled."""
+    if not success and not audit_write_allowed(f"login-fail:{username.lower()}:{ip}"):
+        incr_metric("login_failures_suppressed")
+        return
+    db.add(HostEvent(
+        host_id=None,
+        event="OPERATOR_LOGIN_OK" if success else "OPERATOR_LOGIN_FAIL",
+        actor=username[:64],
+        detail=f"ip={ip}",
+    ))
+    db.commit()
 
 
 def _now() -> datetime:
@@ -146,6 +155,16 @@ def _resolve_session(db: Session, token: str | None) -> tuple[Operator, Operator
     now = _now()
     if sess.revoked_at is not None or _as_utc(sess.expires_at) <= now:
         raise ApiError(401, ErrorCode.OPERATOR_AUTH_REQUIRED, "invalid or expired operator session")
+    # Idle timeout: last activity (legacy rows: creation time) must be fresh.
+    last_activity = _as_utc(getattr(sess, "last_seen_at", None) or sess.created_at)
+    idle_limit = get_settings().operator_session_idle_seconds
+    if (now - last_activity).total_seconds() > idle_limit:
+        sess.revoked_at = now
+        db.commit()
+        raise ApiError(401, ErrorCode.OPERATOR_AUTH_REQUIRED, "operator session idle timeout")
+    if (now - last_activity).total_seconds() > 60:
+        sess.last_seen_at = now
+        db.commit()
     op = db.get(Operator, sess.operator_id)
     if op is None:
         raise ApiError(401, ErrorCode.OPERATOR_AUTH_REQUIRED, "invalid or expired operator session")
@@ -169,20 +188,30 @@ def require_operator(role: str | None = None):
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(req: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
-    # Phase 6: per-username sliding window BEFORE any credential work, so the
-    # limit applies to unknown usernames too (no enumeration, no brute force).
-    _check_login_rate(req.username)
+def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)) -> LoginResponse:
+    ip = _client_ip(request)
+    # Rate limit BEFORE any credential work, so it applies to unknown
+    # usernames too (no enumeration, no brute force).
+    _check_login_rate(req.username, ip)
     op = db.scalar(select(Operator).where(Operator.username == req.username))
-    # Same generic message for unknown user and wrong password (no enumeration).
-    if op is None or not verify_operator_password(req.password, op.password_hash):
+    if op is None:
+        # Burn the same KDF work as a real verify (timing anti-enumeration).
+        verify_dummy_password(req.password)
+        _audit_login(db, req.username, ip, success=False)
+        incr_metric("login_failures")
         raise ApiError(401, ErrorCode.UNAUTHORIZED, "invalid credentials")
-    _reset_login_rate(req.username)
+    if not verify_operator_password(req.password, op.password_hash):
+        _audit_login(db, req.username, ip, success=False)
+        incr_metric("login_failures")
+        raise ApiError(401, ErrorCode.UNAUTHORIZED, "invalid credentials")
+    _reset_login_rate(req.username, ip)
+    _audit_login(db, req.username, ip, success=True)
+    incr_metric("login_successes")
     settings = get_settings()
     token = generate_agent_token()  # 256-bit, url-safe (same entropy standard)
     now = _now()
     expires = now + timedelta(seconds=settings.operator_session_ttl_seconds)
-    sess = OperatorSession(operator_id=op.id, token_hash=hash_session_token(token), created_at=now, expires_at=expires)
+    sess = OperatorSession(operator_id=op.id, token_hash=hash_session_token(token), created_at=now, expires_at=expires, last_seen_at=now)
     db.add(sess)
     db.commit()
     return LoginResponse(session_token=token, operator_id=op.id, role=op.role, expires_at=expires)
@@ -226,7 +255,7 @@ def browser_csrf(request: Request, response: Response) -> dict:
 def browser_login(req: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
     check_csrf(request)
     # Reuse the established password/rate-limit/session implementation.
-    result = login(req, db)
+    result = login(req, request, db)
     old = request.cookies.get(SESSION_COOKIE)
     if old:
         previous = db.scalar(select(OperatorSession).where(OperatorSession.token_hash == hash_session_token(old)))

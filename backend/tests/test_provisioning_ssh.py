@@ -349,6 +349,9 @@ def test_ssh_argv_accepts_windows_absolute_credential_paths():
     "output",
     [
         "ubuntu\n22.04\nx86_64\nnew-vm\n" + "a" * 32 + "\nclean\n",
+        "debian\n11\nx86_64\nnew-vm\n" + "a" * 32 + "\nclean\n",
+        "fedora\n41\nx86_64\nnew-vm\n" + "a" * 32 + "\nclean\n",
+        "debian\n12\naarch64\nnew-vm\n" + "a" * 32 + "\nclean\n",
         "ubuntu\n24.04\nx86_64\nnew-vm\n" + "a" * 32 + "\nexisting\n",
         "ubuntu\n24.04\nx86_64\nother-vm\n" + "a" * 32 + "\nclean\n",
         "ubuntu\n24.04\nx86_64\nnew-vm\n" + "b" * 32 + "\nclean\n",
@@ -358,7 +361,7 @@ def test_preflight_rejects_incompatible_or_changed_identity(output):
     target = Target(
         "test", "192.0.2.10", "installer", "new-vm", "/run/key", "/etc/known", "a" * 32
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="PREFLIGHT_IDENTITY_OR_COMPATIBILITY_REJECTED"):
         parse_preflight(target, output)
 
 
@@ -560,3 +563,56 @@ def test_privileged_runner_rejects_unsafe_values():
                 "test", "192.0.2.10", "installer", "new-vm", "/key", "/known", "a" * 32,
                 privileged_runner=value,
             )
+
+@pytest.mark.parametrize(
+    "distro_id,version,label",
+    [
+        ("ubuntu", "24.04", "Ubuntu 24.04"),
+        ("debian", "12", "Debian 12"),
+        ("debian", "13", "Debian 13"),
+    ],
+)
+def test_preflight_accepts_supported_platforms_with_exact_os_label(distro_id, version, label):
+    from backend.app.provisioning.ssh import parse_preflight
+
+    target = Target(
+        "test", "192.0.2.10", "installer", "new-vm", "/run/key", "/etc/known", "a" * 32
+    )
+    output = distro_id + "\n" + version + "\nx86_64\nnew-vm\n" + "a" * 32 + "\nclean\n"
+    facts = parse_preflight(target, output)
+    assert facts["os"] == label
+    assert facts["architecture"] == "amd64"
+    assert facts["identity"] == "absent"
+
+@pytest.mark.parametrize(
+    "distro_id,version,arch,accepted",
+    [
+        ("ubuntu", "24.04", "x86_64", True),
+        ("debian", "12", "x86_64", True),
+        ("debian", "13", "x86_64", True),
+        ("debian", "11", "x86_64", False),
+        ("ubuntu", "22.04", "x86_64", False),
+        ("fedora", "41", "x86_64", False),
+        ("debian", "12", "aarch64", False),
+    ],
+)
+def test_installer_os_gate_accepts_only_supported_platforms(distro_id, version, arch, accepted):
+    import subprocess
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "deploy/agent-install.sh").read_text()
+    lines = source.splitlines()
+    start = lines.index("source /etc/os-release")
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("bundle="))
+    gate = "\n".join(lines[start + 1:end]).replace("$(uname -m)", '"' + arch + '"')
+    # Feed via stdin: avoids bash.exe $-token expansion on Windows and is correct on Linux.
+    script = 'ID=' + distro_id + '\nVERSION_ID=' + version + '\n' + gate + '\n'
+    result = subprocess.run(["bash", "-s"], input=script.encode(), capture_output=True)
+    stderr = result.stderr.decode()
+    if accepted:
+        assert result.returncode == 0, stderr
+    else:
+        assert result.returncode == 2
+        assert "Ubuntu 24.04" in stderr
+        assert "Debian 12" in stderr
+        assert "Debian 13" in stderr

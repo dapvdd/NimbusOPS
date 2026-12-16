@@ -203,19 +203,18 @@ def preflight_script(target: Target) -> str:
 def parse_preflight(target: Target, output: str) -> dict[str, str]:
     """Fail closed for existing identity, OS mismatch or changed machine."""
     lines = output.strip().splitlines()
-    expected = [
-        "ubuntu",
-        "24.04",
-        "x86_64",
-        target.hostname,
-        target.machine_id,
-        "clean",
-    ]
-    if lines != expected:
+    supported = {
+        ("ubuntu", "24.04"): "Ubuntu 24.04",
+        ("debian", "12"): "Debian 12",
+        ("debian", "13"): "Debian 13",
+    }
+    expected_tail = ["x86_64", target.hostname, target.machine_id, "clean"]
+    label = supported.get((lines[0], lines[1])) if len(lines) == 6 else None
+    if label is None or lines[2:] != expected_tail:
         raise ValueError("PREFLIGHT_IDENTITY_OR_COMPATIBILITY_REJECTED")
     return {
         "hostname": target.hostname,
-        "os": "Ubuntu 24.04",
+        "os": label,
         "architecture": "amd64",
         "machine_id": target.machine_id,
         "identity": "absent",
@@ -288,8 +287,8 @@ def configure_installer_mode(source: str, mode: str) -> str:
     return source.replace("ReadWritePaths=$state", "ReadWritePaths=$state /run/docker.sock")
 
 
-AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-p0-templates-ubuntu24.04-amd64.tar.gz"
-AGENT_SHA256 = "60c17f5a329cf88ace39b0d74ac26861b13d1803a8149bdd1e2f4843579df885"
+AGENT_RELEASE = "nimbusops-agent-1.0.0rc2-debian1-linux-amd64.tar.gz"
+AGENT_SHA256 = "7a62c9c7be4412577940406c1c729fd4e6b29c3a2901abac41c100b6d903c6c4"
 
 
 def adapt_installer(source: str) -> str:

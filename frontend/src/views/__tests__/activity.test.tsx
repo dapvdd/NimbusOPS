@@ -59,3 +59,21 @@ it("marks the newest operation and shows a count on each status pill", async () 
   expect(await screen.findByRole("button", { name: /SUCCEEDED/ })).toHaveTextContent("(1)");
   expect(await screen.findByRole("button", { name: /FAILED/ })).toHaveTextContent("(1)");
 });
+
+it("labels a SUCCEEDED-but-degraded operation instead of a clean success", async () => {
+  const fetchMock = vi.fn().mockImplementation((url: RequestInfo | URL) => {
+    const target = String(url);
+    if (target.includes("/operations")) {
+      return Promise.resolve({ ok: true, json: async () => ({
+        operations: [
+          { id: "op-deg", deployment_id: "1", host_id: "a", op_type: "DEPLOY", status: "SUCCEEDED", created_at: "2026-11-09T00:00:00Z", updated_at: "2026-11-09T00:00:00Z", completed_at: null, result: { degraded: true }, degraded: true, error_code: null, error_message: null },
+        ],
+        total: 1,
+      }) });
+    }
+    return Promise.resolve({ ok: true, json: async () => ({}) });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Activity />);
+  expect(await screen.findByText(/Degraded — HTTP probe never returned 200/i)).toBeInTheDocument();
+});

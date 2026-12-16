@@ -17,6 +17,7 @@ from ..core.errors import ApiError
 from ..core.security import generate_agent_token, hash_token, verify_agent_token
 from ..services.enrollment import record_host_event
 from ..core.config import get_settings
+from ..core.ratelimit import audit_write_allowed, incr_metric
 from ..models import EnrollmentAudit, Host, Telemetry
 from ..schemas import EnrollRequest, HeartbeatRequest, TelemetryRequest
 
@@ -59,6 +60,15 @@ def compute_status(
     return "OFFLINE"
 
 
+def is_host_revoked(host: Host) -> bool:
+    """Single canonical revoked definition for every path (auth, claim, UI).
+
+    Both stored spellings count: the is_revoked flag and the tombstoned
+    enrollment_status="REVOKED" (which may exist with is_revoked=False).
+    """
+    return bool(host.is_revoked) or host.enrollment_status == "REVOKED"
+
+
 def effective_status(
     *,
     is_revoked: bool,
@@ -88,8 +98,6 @@ def telemetry_age_seconds(last_telemetry_at: datetime | None, now: datetime) -> 
 
 
 def require_status_context(db: Session) -> tuple[int, int]:
-    from ..core.config import get_settings
-
     s = get_settings()
     return s.stale_threshold_seconds, s.offline_threshold_seconds
 
@@ -172,7 +180,17 @@ def enroll_host(db: Session, req: EnrollRequest, via_bootstrap: bool = False, *,
         boot_time=req.boot_time,
     )
     db.add(host)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        # Concurrent first-enrollment for the same hostname lost the unique
+        # index race at flush time: 409, never 500.
+        db.rollback()
+        raise ApiError(
+            409,
+            ErrorCode.HOSTNAME_TAKEN,
+            "hostname was enrolled concurrently; retry with an operator-issued bootstrap token",
+        ) from exc
     record_host_event(
         db,
         host.id,
@@ -206,7 +224,17 @@ def enroll_host(db: Session, req: EnrollRequest, via_bootstrap: bool = False, *,
 
 
 def record_enrollment_denied(db: Session, hostname: str, detail: str) -> None:
-    db.add(EnrollmentAudit(hostname=hostname, outcome="DENIED", detail=detail[:255]))
+    """Audit a denied enrollment, anti-flood sampled per hostname+reason.
+
+    Anonymous callers must not turn the audit table into a write amplifier:
+    beyond a small budget per minute, denials are counted/logged in
+    aggregate instead of persisted row-by-row.
+    """
+    if not audit_write_allowed(f"enroll-denied:{hostname.lower()[:80]}:{detail[:60]}"):
+        incr_metric("enrollment_denied_suppressed")
+        db.rollback()
+        return
+    db.add(EnrollmentAudit(hostname=hostname[:255], outcome="DENIED", detail=detail[:255]))
     db.commit()
 
 
@@ -227,7 +255,7 @@ def authenticate_host(db: Session, host_id: str, token: str) -> Host:
     valid until `previous_token_expires_at`, then only the current hash works.
     """
     host = _get_host_or_404(db, host_id)
-    if host.is_revoked:
+    if is_host_revoked(host):
         raise ApiError(401, ErrorCode.HOST_REVOKED, "agent credential revoked")
     if verify_agent_token(token, host.agent_token_hash):
         # Current credential. A successful auth on a rotated host whose grace
@@ -292,7 +320,11 @@ def record_telemetry(db: Session, host: Host, req: TelemetryRequest) -> tuple[Te
 
     stale_s, offline_s = require_status_context(db)
     host.last_seen_at = now
-    host.last_telemetry_at = req.recorded_at
+    # Out-of-order/delayed samples must not move "latest telemetry" backwards.
+    recorded = _as_utc(req.recorded_at)
+    previous = _as_utc(host.last_telemetry_at)
+    if previous is None or recorded > previous:
+        host.last_telemetry_at = recorded
     db.commit()
 
     # Retention: bounded rows per host.
@@ -310,7 +342,10 @@ def record_telemetry(db: Session, host: Host, req: TelemetryRequest) -> tuple[Te
             db.execute(delete(Telemetry).where(Telemetry.id.in_(oldest)))
             db.commit()
 
-    return row, True
+    # Honest retention: an old sample that was immediately pruned by the
+    # retention window reports retained=False instead of claiming storage.
+    retained = db.get(Telemetry, row.id) is not None
+    return row, retained
 
 
 def get_host_with_metrics(db: Session, host_id: str) -> tuple[Host, Telemetry | None]:
@@ -351,15 +386,42 @@ def list_hosts(db: Session) -> list[Host]:
     return list(db.scalars(select(Host).order_by(Host.hostname)))
 
 
+MAX_STORED_INVENTORY_CONTAINERS = 200
+
+
 def record_inventory(db: Session, host_id: str, payload) -> None:
-    """Phase 5 (FR-03): replace-on-report inventory snapshot for a host."""
+    """Phase 5 (FR-03): replace-on-report inventory snapshot for a host.
+
+    Storage is bounded: at most MAX_STORED_INVENTORY_CONTAINERS rows are
+    persisted (managed containers first, so truncation never hides the
+    containers NimbusOps owns); truncation is marked incomplete with the
+    true reported count instead of silently pretending completeness.
+    """
     import json as _json
 
     from ..models import InventorySnapshot
 
+    containers = list(payload.containers)
+    reported = len(containers)
+    ordered = sorted(containers, key=lambda c: not c.managed)
+    stored = ordered[:MAX_STORED_INVENTORY_CONTAINERS]
+    # Normalise the agent/frontend completeness contract: the agent sends
+    # truncated/managed_only/total_seen, the frontend reads
+    # truncated/managed_only/total_containers. total_containers is the
+    # agent-seen total (never less than what was reported/stored).
+    agent_total = getattr(payload, "total_containers", None)
+    if agent_total is None:
+        agent_total = getattr(payload, "total_seen", None)
+    total_containers = max(int(agent_total or 0), reported)
+    truncated = bool(getattr(payload, "truncated", False)) or reported > len(stored)
+    managed_only = bool(getattr(payload, "managed_only", False))
+    incomplete = (
+        bool(getattr(payload, "incomplete", False))
+        or truncated
+        or total_containers > len(stored)
+    )
+    containers_json = _json.dumps([c.model_dump(mode="json") for c in stored])
     row = db.scalar(select(InventorySnapshot).where(InventorySnapshot.host_id == host_id))
-    containers_json = _json.dumps(
-        [c.model_dump(mode="json") for c in payload.containers])
     now = datetime.now(timezone.utc)
     if row is None:
         db.add(InventorySnapshot(
@@ -367,11 +429,21 @@ def record_inventory(db: Session, host_id: str, payload) -> None:
             observed_at=payload.observed_at,
             received_at=now,
             containers_json=containers_json,
+            incomplete=incomplete,
+            reported_count=reported,
+            truncated=truncated,
+            managed_only=managed_only,
+            total_containers=total_containers,
         ))
     else:
         row.observed_at = payload.observed_at
         row.received_at = now
         row.containers_json = containers_json
+        row.incomplete = incomplete
+        row.reported_count = reported
+        row.truncated = truncated
+        row.managed_only = managed_only
+        row.total_containers = total_containers
     db.commit()
 
 
@@ -386,9 +458,20 @@ def get_inventory(db: Session, host_id: str) -> dict | None:
         return None
     now = _utcnow()
     observed = _as_utc(row.observed_at)
+    containers = _json.loads(row.containers_json)
     return {
         "host_id": row.host_id,
-        "containers": _json.loads(row.containers_json),
+        "containers": containers,
+        "incomplete": bool(getattr(row, "incomplete", False)),
+        "truncated": bool(getattr(row, "truncated", False)),
+        "managed_only": bool(getattr(row, "managed_only", False)),
+        "total_containers": int(
+            getattr(row, "total_containers", 0)
+            or getattr(row, "reported_count", 0)
+            or len(containers)
+        ),
+        "reported_count": int(getattr(row, "reported_count", 0) or len(containers)),
+        "stored_count": len(containers),
         "observed_at": row.observed_at,
         "received_at": row.received_at,
         "age_seconds": max(0, int((now - observed).total_seconds())) if observed else None,
@@ -406,3 +489,28 @@ def list_metrics(
         q = q.where(Telemetry.recorded_at < before)
     q = q.order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(limit)
     return list(db.scalars(q).all())
+
+
+def latest_telemetry_map(db: Session, host_ids: list[str]) -> dict[str, Telemetry]:
+    """Latest telemetry per host in ONE query (window function), no N+1."""
+    if not host_ids:
+        return {}
+    from sqlalchemy import func as _func
+
+    ranked = (
+        select(
+            Telemetry.id.label("tid"),
+            _func.row_number()
+            .over(
+                partition_by=Telemetry.host_id,
+                order_by=(Telemetry.recorded_at.desc(), Telemetry.id.desc()),
+            )
+            .label("rn"),
+        )
+        .where(Telemetry.host_id.in_(host_ids))
+        .subquery()
+    )
+    rows = db.scalars(
+        select(Telemetry).join(ranked, Telemetry.id == ranked.c.tid).where(ranked.c.rn == 1)
+    ).all()
+    return {row.host_id: row for row in rows}

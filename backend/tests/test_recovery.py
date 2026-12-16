@@ -111,7 +111,7 @@ def test_terminal_ops_never_touched(client, online_host):
     resp = client.post(
         f"/api/v1/agents/commands/{op_id}/result",
         headers=headers,
-        json={"status": "SUCCEEDED", "result": {"verified": True}},
+        json={"claim_generation": 1, "status": "SUCCEEDED", "result": {"verified": True}},
     )
     assert resp.status_code == 200
     _force_timeout(op_id)

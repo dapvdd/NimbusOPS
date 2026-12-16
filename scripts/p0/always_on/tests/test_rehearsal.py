@@ -20,6 +20,7 @@ def make_live_db(path):
     return path
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_create_env_copies_db_without_touching_live(tmp_path):
     live = make_live_db(tmp_path / "live.sqlite3")
     before = sha256_file(live)
@@ -31,6 +32,7 @@ def test_create_env_copies_db_without_touching_live(tmp_path):
     assert env.ports == PORTS and env.target == "127.0.0.1"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_foreign_listener_rejected(tmp_path):
     env = create_env(make_live_db(tmp_path / "live.sqlite3"), tmp_path / "iso")
     with socket.socket() as sock:
@@ -39,6 +41,7 @@ def test_foreign_listener_rejected(tmp_path):
             env.assert_ports_free()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_remove_env_requires_marker(tmp_path):
     env = create_env(make_live_db(tmp_path / "live.sqlite3"), tmp_path / "iso")
     (env.root / ".nimbusops-isolated").unlink()
@@ -46,6 +49,7 @@ def test_remove_env_requires_marker(tmp_path):
         remove_env(env)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_remove_env_cleans_isolated_root(tmp_path):
     env = create_env(make_live_db(tmp_path / "live.sqlite3"), tmp_path / "iso")
     assert env.root.exists()
@@ -53,6 +57,7 @@ def test_remove_env_cleans_isolated_root(tmp_path):
     assert not env.root.exists()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_proxy_path_exists_and_has_isolated_ports(tmp_path):
     env = create_env(make_live_db(tmp_path / "live.sqlite3"), tmp_path / "iso")
     assert env.proxy_path.exists()
@@ -64,6 +69,7 @@ def test_proxy_path_exists_and_has_isolated_ports(tmp_path):
     assert "28443" not in text
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows host paths (C:\\tmp\\nimbusops-p0); runs on the Windows P0 host, not Linux CI")
 def test_rehearsal_env_dataclass_fields(tmp_path):
     env = create_env(make_live_db(tmp_path / "live.sqlite3"), tmp_path / "iso")
     assert isinstance(env, RehearsalEnv)

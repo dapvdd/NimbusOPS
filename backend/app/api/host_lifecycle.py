@@ -49,12 +49,13 @@ class LifecycleHostOut(BaseModel):
 
 
 def _host_out(host: Host) -> dict:
+    revoked = bool(host.is_revoked) or host.enrollment_status == "REVOKED"
     return {
         "id": host.id,
         "hostname": host.hostname,
-        "enrollment_status": host.enrollment_status,
+        "enrollment_status": "REVOKED" if revoked else host.enrollment_status,
         "docker_enabled": bool(host.docker_enabled),
-        "is_revoked": bool(host.is_revoked),
+        "is_revoked": revoked,
         "revoked_at": host.revoked_at,
         "credential_version": host.credential_version or 1,
         "environment": host.environment,

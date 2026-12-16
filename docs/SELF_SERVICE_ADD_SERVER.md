@@ -57,7 +57,7 @@ the target's own `127.0.0.1`.
 
 ## One-time target prerequisites
 
-- Ubuntu 24.04 amd64 with systemd and `cat /etc/machine-id` (32 hex chars).
+- Ubuntu 24.04, Debian 12 or Debian 13 amd64 with systemd and `cat /etc/machine-id` (32 hex chars).
 - A dedicated SSH user whose key is installed by the operator and whose host
   key is pinned in the controller `known_hosts`.
 - Non-interactive sudo (`sudo -n`) for the pinned installer. The product does

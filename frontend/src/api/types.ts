@@ -78,7 +78,7 @@ export interface ApiErrorBody {
 // ---------------------------------------------------------------- Phase 2
 
 export type OperationStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
-export type OpType = "DEPLOY" | "START" | "STOP" | "RESTART";
+export type OpType = "DEPLOY" | "START" | "STOP" | "RESTART" | "REMOVE";
 export type ContainerState =
   | "CREATED"
   | "RUNNING"
@@ -112,6 +112,8 @@ export interface Operation {
   updated_at: string;
   completed_at: string | null;
   result: Record<string, unknown> | null;
+  /** SUCCEEDED but the agent HTTP probe never saw 200 — not a clean success. */
+  degraded?: boolean;
   error_code: string | null;
   error_message: string | null;
 }
@@ -149,6 +151,7 @@ export interface ManagedApp {
   http_ok: boolean | null;
   http_status?: number | null;
   reported_at: string | null;
+  degraded?: boolean;
 }
 
 export interface ManagedAppListResponse {
@@ -162,6 +165,7 @@ export interface ContainerStateResponse {
   http_ok: boolean | null;
   http_status?: number | null;
   reported_at: string | null;
+  degraded?: boolean;
   container_name: string;
   app_url: string;
   probe_url: string;
@@ -225,6 +229,15 @@ export interface HostInventory {
   received_at: string;
   age_seconds: number | null;
   containers: { id: string; names: string; image: string; state: string; managed: boolean; deployment_id: string | null }[];
+  /**
+   * Optional completeness contract (defensive: older backends omit these).
+   * When present the UI must say the list is partial instead of implying
+   * it is the host's full container set.
+   */
+  incomplete?: boolean;
+  truncated?: boolean;
+  managed_only?: boolean;
+  total_containers?: number | null;
 }
 
 export type OnboardingState = "WAITING" | "CONSUMED" | "EXPIRED" | "REVOKED";

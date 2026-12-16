@@ -29,14 +29,14 @@ export function MetricCard({ label, percent, usedBytes, totalBytes, hint, stale,
 
   return (
     <div
-      className="rounded-2xl border border-sky-300 bg-surface-3/80 p-4 shadow-sm"
+      className="rounded-2xl border border-border-strong bg-surface-3/80 p-4 shadow-sm"
       data-testid="metric-card"
       data-stale={stale ? "true" : undefined}
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs uppercase tracking-wider text-ink-300">{label}</span>
         {stale ? (
-          <span className="rounded-full border border-sky-200 bg-surface-2 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-400">
+          <span className="rounded-full border border-border-subtle bg-surface-2 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-400">
             Last known
           </span>
         ) : (

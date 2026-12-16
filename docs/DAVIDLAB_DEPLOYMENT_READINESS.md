@@ -1,4 +1,38 @@
-# NIMBUSOPS × DAVIDLAB — READ-ONLY DEPLOYMENT READINESS AUDIT
+# NIMBUSOPS × DAVIDLAB — DEPLOYMENT READINESS
+
+> **Addendum (audit integration, 2026-12-15): prerequisite status update.**
+> The audit below is the original 2026-11-16 read-only assessment; DavidLab
+> itself was not touched. Code-side prerequisites that changed since:
+>
+> - **Read authentication (was P0 #1):** operational reads are gated by
+>   `require_read` (operator session/Bearer); only `/api/v1/health` and
+>   `/api/v1/ready` are anonymous. Enrollment defaults to bootstrap with a
+>   mandatory token pepper and rate limiting; login is rate limited per
+>   (username, IP); API docs are off by default.
+> - **Inventory leakage (was P0 #2):** agent inventory is now managed-only
+>   (label-filtered by Docker and re-checked per row) with
+>   `incomplete`/`truncated`/`managed_only`/`total_containers` honesty
+>   flags, so unmanaged homelab containers are not reported. Running the
+>   DavidLab agent `--telemetry-only` remains the conservative choice
+>   until the owner decides otherwise.
+> - **Containerization (was P0 #4 / PREREQ-3 / OPS-01):** a hardened
+>   multi-stage `Dockerfile` (python:3.13-slim, non-root, read-only FS,
+>   healthcheck, no Docker socket) and `docker-compose.yml`
+>   (127.0.0.1-only publish, resource limits, persistent volume,
+>   cap_drop ALL, no-new-privileges, log rotation) now exist and were
+>   build/run/health validated in Colima (arm64) — **not** on DavidLab or
+>   Ubuntu amd64; that acceptance is still open
+>   (`docs/SOAK_AND_INCIDENT_CHECKLIST.md`).
+> - **Same-origin cookie/CSRF (was P0 #3):** unchanged by design — the SPA
+>   and API must share one origin (reverse proxy), or SameSite=Strict
+>   cookies will not flow. Plan the DavidLab routing accordingly.
+> - Overall release verdict remains **NOT GO** (soak, Ubuntu amd64,
+>   incident closure). Deployment still requires explicit owner approval
+>   and the remaining prerequisites below.
+
+---
+
+## Original audit (2026-11-16, read-only)
 
 **Document Identifier:** `NIMBUSOPS-AUDIT-DAVIDLAB-2026-11-16`  
 **Date:** Monday, November 16, 2026  

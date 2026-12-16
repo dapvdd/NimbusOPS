@@ -12,16 +12,21 @@ export function useFleet(intervalMs = 5000) {
   const [tokensError, setTokensError] = useState<Error | null>(null);
 
   const inFlightRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
   const load = useCallback(async () => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const signal = controller.signal;
     try {
       const [hostsRes, tokensRes] = await Promise.allSettled([
-        api.listHosts(),
-        admin ? api.listBootstrapTokens({ limit: 50 }) : Promise.resolve({ tokens: [], count: 0 }),
+        api.listHosts({ signal }),
+        admin ? api.listBootstrapTokens({ limit: 50 }, { signal }) : Promise.resolve({ tokens: [], count: 0 }),
       ]);
+      if (signal.aborted) return;
       if (!mountedRef.current) return;
       if (hostsRes.status === "fulfilled") {
         setHosts(hostsRes.value?.hosts || []);
@@ -64,6 +69,7 @@ export function useFleet(intervalMs = 5000) {
 
     return () => {
       mountedRef.current = false;
+      controllerRef.current?.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };

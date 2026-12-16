@@ -23,7 +23,7 @@ done
 [[ $hostname =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}[a-zA-Z0-9]$ ]] || { echo 'Invalid hostname' >&2; exit 2; }
 [[ -z $reenroll || $reenroll == --reenroll ]] || exit 2
 source /etc/os-release
-[[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] || { echo 'Ubuntu 24.04 amd64 required' >&2; exit 2; }
+[[ $(uname -m) == x86_64 && ( ($ID == ubuntu && $VERSION_ID == 24.04) || ($ID == debian && ($VERSION_ID == 12 || $VERSION_ID == 13)) ) ]] || { echo 'Ubuntu 24.04, Debian 12 or Debian 13 on amd64 required' >&2; exit 2; }
 bundle=$(cd -- "$(dirname -- "$0")" && pwd)
 tls_args=()
 tls_service=''

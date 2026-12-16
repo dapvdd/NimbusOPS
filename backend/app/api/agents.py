@@ -3,11 +3,13 @@
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.codes import ErrorCode
-from ..core.config import get_settings
+from ..core.config import get_settings, secret_entropy_ok
+from ..core.ratelimit import enrollment_limiter, incr_metric
 from ..core.db import get_db
 from ..core.errors import ApiError
 from ..core.security import verify_enrollment_token
@@ -32,8 +34,21 @@ logger = logging.getLogger("nimbusops.agents-api")
 
 
 @router.post("/enroll", response_model=EnrollResponse)
-def enroll(req: EnrollRequest, db: Session = Depends(get_db)) -> EnrollResponse:
+def enroll(req: EnrollRequest, request: Request, db: Session = Depends(get_db)) -> EnrollResponse:
     settings = get_settings()
+    # Anonymous endpoint: per-IP + global sliding-window budget BEFORE any
+    # credential work or audit write (in-memory, per-process; see
+    # core/ratelimit.py). Loopback agents share the budget with headroom.
+    ip = request.client.host if request.client else "unknown"
+    window = settings.enrollment_rate_limit_window_seconds
+    if not enrollment_limiter.allow(
+        f"enroll:ip:{ip}", settings.enrollment_rate_limit_attempts, window
+    ) or not enrollment_limiter.allow(
+        "enroll:global", settings.enrollment_rate_limit_global_attempts, window
+    ):
+        incr_metric("enrollment_rate_limited")
+        raise ApiError(429, ErrorCode.RATE_LIMITED,
+                       "too many enrollment attempts; retry later")
     # Server-side sim isolation: simulated hostnames never enroll.
     if req.hostname.startswith("sim-"):
         host_service.record_enrollment_denied(db, req.hostname, "simulated hostname rejected")
@@ -63,6 +78,21 @@ def enroll(req: EnrollRequest, db: Session = Depends(get_db)) -> EnrollResponse:
             token_row.consumed_by = host.id
             enrollment_service.bind_bootstrap_host(db, token_row, host)
             db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            host_service.record_enrollment_denied(
+                db, req.hostname, "bootstrap enrollment conflict (concurrent hostname)")
+            raise ApiError(
+                409, ErrorCode.HOSTNAME_TAKEN,
+                "hostname was enrolled concurrently; retry",
+            ) from exc
+        except ApiError as exc:
+            db.rollback()
+            # Bootstrap failures are audited (anti-flood sampled, no secrets).
+            host_service.record_enrollment_denied(
+                db, req.hostname, f"bootstrap enrollment failed: {exc.code.value}")
+            incr_metric("bootstrap_enrollment_failures")
+            raise
         except Exception:
             db.rollback()
             raise
@@ -82,6 +112,12 @@ def enroll(req: EnrollRequest, db: Session = Depends(get_db)) -> EnrollResponse:
             503,
             ErrorCode.ENROLLMENT_DISABLED,
             "enrollment is disabled on this server",
+        )
+    if not secret_entropy_ok(settings.enrollment_token):
+        host_service.record_enrollment_denied(db, req.hostname, "legacy enrollment token too weak")
+        raise ApiError(
+            503, ErrorCode.ENROLLMENT_DISABLED,
+            "legacy enrollment token is too weak; rotate it or use bootstrap mode",
         )
     if not verify_enrollment_token(req.enrollment_token or ""):
         host_service.record_enrollment_denied(db, req.hostname, "invalid enrollment token")

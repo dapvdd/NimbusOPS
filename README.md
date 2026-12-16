@@ -1,125 +1,72 @@
 # NimbusOps
 
-A centralized, cloud-ready platform for monitoring Linux hosts and managing
-approved Docker application deployments across private and public
-infrastructure — one web dashboard instead of separate SSH sessions and
-Docker commands per server.
+NimbusOps is a self-hosted operations console for monitoring Linux hosts and managing operator-approved Docker applications across private and public infrastructure.
 
-NimbusOps is an academic Cloud Computing project at Sekolah Vokasi,
-Universitas Gadjah Mada. Development is **product-first, local-first,
-hybrid-ready**. It is not a cloud provider and not a replacement for
-Docker Engine: the browser never talks to a host agent or to Docker
-directly, and the agent only ever runs constrained, label-scoped Docker
-operations for approved application templates.
+The dashboard brings host health, telemetry, application lifecycle actions, and operation evidence into one place. The control plane does not provision cloud infrastructure or replace Docker Engine.
 
 ![NimbusOps dashboard overview](docs/screenshots/docker-demo/01-overview.png)
 
+## Project status
+
+**Release candidate: `v1.0.0-rc2` — not release-ready.** The current [RC2 final verdict](docs/RC2_FINAL_VERDICT.md) is **NOT GO**. The audit-integration pass hardened enrollment/auth defaults, read authentication, agent HTTP policy, inventory/degraded honesty signals, dependencies (fastapi 0.133.1 / starlette 1.3.1, react-router 7 / vite 7 / vitest 4), and added a hardened backend `Dockerfile`/`docker-compose.yml`, backup tooling, Dependabot + dependency-audit CI, and the pinned agent bundle for Ubuntu 24.04, Debian 12 and Debian 13 amd64 — but the multi-host soak (≥60 min), Ubuntu 24.04 amd64 acceptance, systemd validation, and incident-closure gates remain open ([checklist](docs/SOAK_AND_INCIDENT_CHECKLIST.md)).
+
+Features for monitoring, deployment operations, operator authentication, and secure host enrollment are implemented across Phases 1–3B. Their implementation status should not be read as production or release certification. See the [verification records](docs/README.md#verification-and-release) for evidence and outstanding gates.
+
 ## What it does
 
-- **Host monitoring** — a Python agent on each managed Linux host reports
-  heartbeat plus CPU/RAM/disk telemetry; the dashboard shows connectivity
-  (online/stale/offline/revoked), history, and host events.
-- **Approved Docker deployments** — deploy/start/stop/restart only
-  catalog templates (for example the Nginx demo) on enrolled hosts, with
-  durable operation records, genuine operation IDs, and honest
-  unknown/failure outcomes. Docker interaction uses fixed argv
-  invocations of the Docker CLI, scoped by `nimbusops.*` labels to
-  NimbusOps-created resources.
-- **Secure enrollment** — operators (ADMIN/VIEWER) sign in to the
-  dashboard; mutations require an operator session. Hosts enroll with a
-  single-use, hostname-scoped bootstrap token and then hold their own
-  per-agent credential. See [Security](docs/SECURITY.md).
-- **Add Server provisioning** — semi-automatic onboarding of an existing
-  Ubuntu host from the dashboard: register target, read-only SSH
-  preflight, operator confirms the plan, then an INSTALL job runs.
-  Nothing is installed without that explicit confirmation. See
-  [Self-service Add Server](docs/SELF_SERVICE_ADD_SERVER.md) and
-  [Operator provisioning](docs/OPERATOR_PROVISIONING.md).
+- Collects CPU, memory, disk, heartbeat, and host identity data from enrolled Linux agents.
+- Shows host connectivity states, including online, stale, offline, and revoked.
+- Provides operator sessions with ADMIN and VIEWER roles.
+- Uses single-use bootstrap tokens for secure host enrollment and re-enrollment.
+- Deploys five approved, digest-pinned application templates (loopback ports 18080–18084) and tracks operation IDs, results, errors, degraded (probe-unverified) successes, and unknown outcomes.
+- Reports managed-only Docker inventory with explicit completeness flags (`incomplete`/`truncated`/`managed_only`/`total_containers`).
+- Keeps lifecycle operations constrained to NimbusOps-managed Docker resources.
 
 ## Architecture
 
 ```text
-Dashboard (React/Vite) --HTTP--> Control Server (FastAPI/SQLite) <--poll/result-- Host Agent (Python)
-                                       |                                             |
-                                       |                                        Docker CLI (constrained)
-                                       |                                             v
-                                     Browser                                   Managed containers
-                                                                             (nimbusops-* labels)
+Browser dashboard (React) <-> Control plane (FastAPI) <-> SQLite
+                                      ^
+                                      | authenticated outbound requests
+                                      |
+                              Host agent (Python)
+                                      |
+                              Docker CLI -> Engine
 ```
 
-The agent initiates all communication outbound (heartbeat, telemetry,
-command polling, result submission); there is no inbound agent listener
-and the Docker socket is never exposed over TCP. Command delivery is
-exactly-once via an atomic QUEUED→RUNNING claim, and results are
-first-write-wins. Details: [Architecture](docs/ARCHITECTURE.md),
-[API contract](docs/API.md), [Data contract](docs/DATA_CONTRACT.md),
-[Security model](docs/SECURITY.md),
-[TLS trust contract](docs/TLS_TRUST_CONTRACT.md).
+The host agent initiates authenticated requests to the control plane for enrollment, heartbeat, telemetry, and command polling. The browser does not connect directly to the agent or Docker Engine. Docker operations use constrained CLI invocations and are scoped to NimbusOps-managed resources. See [Architecture](docs/ARCHITECTURE.md) and the [Security model](docs/SECURITY.md).
 
-## Project status and branches
+## Technology
 
-- **Default branch: `main`.** This README is on
-  **`integration/full-mvp-rc`**, the full-MVP release-candidate
-  integration branch. The two branches have diverged and this branch has
-  **not** been merged into `main`; check the GitHub compare view for the
-  current ahead/behind counts before basing work on either one.
-- **Release candidate RC2 (`v1.0.0-rc2`)**, derived from `v1.0.0-rc1`,
-  closes the audited RC1 security/correctness/reliability defects
-  (F01–F15) with regression tests. The evidence-backed verdict, including
-  what remained blocked on the development machine, is in
-  [RC2 final verdict](docs/RC2_FINAL_VERDICT.md).
-- Phase 1 (single-host monitoring) and Phase 2 (Docker deployment MVP)
-  are implemented; later phases added multi-host management, secure
-  enrollment (Phase 3B), provisioning, and the template catalog. What was
-  executed vs. blocked at each step is recorded per phase in
-  [docs/](docs/README.md) — acceptance reports there are historical
-  evidence, not current-status claims.
-- A real-Docker lifecycle (deploy/stop/start/failure against a live
-  daemon, no mocks) is recorded in
-  [Docker demo readiness](docs/DOCKER_DEMO_READINESS.md), with screenshots
-  under [docs/screenshots/docker-demo/](docs/screenshots/docker-demo/).
-- The supplied PRD v1.1 is dated 8 November 2026 and marked
-  **DRAFT / REVIEW REQUIRED**; group and lecturer approval has not been
-  independently established. See the [PRD digest](docs/PRD.md) and
-  [Roadmap](docs/ROADMAP.md).
+| Component | Implementation |
+| --- | --- |
+| Dashboard | React, TypeScript, Vite, Tailwind CSS |
+| Control plane | Python, FastAPI, SQLAlchemy, SQLite |
+| Host agent | Python, psutil, authenticated HTTP |
+| Application runtime | Docker Engine, through the constrained host agent |
 
-## Quick start (local)
+## Get started
 
-Full setup, including the agent and Docker features:
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Short version (Linux/macOS;
-Windows equivalents are in the development guide):
+Use the [local development guide](docs/DEVELOPMENT.md) for prerequisites, environment configuration, and setup instructions for the control plane, dashboard, and host agent. For deployment, see the hardened `Dockerfile`/`docker-compose.yml` (API on loopback behind a TLS reverse proxy), [backup/restore](docs/BACKUP_RESTORE.md), and the [environment reference](docs/ENV_REFERENCE.md).
+
+Docker Engine is required to validate real deployment and lifecycle behavior. It is not a substitute for the isolated-host and multi-host acceptance gates documented in the release records.
+
+## Quality checks
+
+The GitHub Actions workflow runs backend and agent tests, a backend-only install guard, frontend tests, a frontend type-check/build, a dependency audit (pip-audit + `npm audit --audit-level=high`), and the p0 always-on Python tests on pull requests and pushes to `main`. Dependabot watches pip, npm, and GitHub Actions weekly.
 
 ```bash
-# 1. Backend (control server) — from the repository root
-python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
-cp backend/.env.example backend/.env   # set a long random enrollment token
-cd backend && ../.venv/bin/python -m uvicorn app.main:app --port 8000
-#    health: http://127.0.0.1:8000/api/v1/health   API docs: /api/docs
+# From the repository root
+python -m pytest -q
 
-# 2. Frontend (dashboard) — second terminal
-cd frontend && npm install && npm run dev   # http://localhost:5173
-
-# 3. Agent (managed Linux host) — see docs/DEVELOPMENT.md section 3
-#    and agent/README.md; it enrolls, then reports every 30 s.
+# Frontend tests and production build
+cd frontend
+npm ci
+npm test
+npm run build
 ```
 
-Monitoring works without Docker; deployment operations on a host without
-a working Docker Engine report `DOCKER_UNAVAILABLE` honestly instead of
-failing silently.
-
-### Tests
-
-```bash
-.venv/bin/python -m pytest   # backend + agent + integration (pytest.ini)
-cd frontend && npm test      # Vitest unit tests
-cd frontend && npm run build # TypeScript check + Vite production build
-```
-
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml), see
-[docs/CI.md](docs/CI.md)) runs the Python suite, Vitest, and the
-production build on pull requests to `main` and pushes to `main`. It
-needs no Docker Engine, SSH, or production secrets.
+See [CI documentation](docs/CI.md) for workflow details. Test results do not imply that the blocked live acceptance gates have passed.
 
 ## Repository map
 
@@ -154,6 +101,8 @@ Start at the [docs index](docs/README.md). The most useful entry points:
   [RC2 final verdict](docs/RC2_FINAL_VERDICT.md) ·
   [Phase 1 verification](docs/PHASE1_VERIFICATION.md) ·
   [Phase 2 verification](docs/PHASE2_VERIFICATION.md)
+
+The [console redesign prototypes](docs/design/nimbusops-console-ui-redesign/) are static HTML references. Their sample data and interactions are illustrative; they are not connected to the live API.
 
 ## Contributing
 
