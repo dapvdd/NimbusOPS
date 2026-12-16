@@ -14,12 +14,46 @@ pepper is mandatory so agent/session/CSRF keying is never coupled to the
 import math
 from collections import Counter
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_SECRET_LENGTH = 32
+
+# backend/.env, resolved from this file's location (backend/app/core/) rather
+# than the process working directory, so entry points run from the repo root
+# (e.g. backend.scripts.create_operator) read the same config as a server
+# started from backend/.
+BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+# Obvious copy-paste placeholders (e.g. from backend/.env.example). Some are
+# long and varied enough to pass the entropy check, so reject them by name.
+_PLACEHOLDER_SECRET_PREFIXES = (
+    "replace-with",
+    "replace_with",
+    "change-me",
+    "change_me",
+    "changeme",
+    "your-",
+    "your_",
+    "placeholder",
+    "example-",
+    "example_",
+    "generate-unique",
+    "generate_unique",
+    "@generate",
+)
+
+
+def _is_placeholder_secret(value: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized.startswith("<") and normalized.endswith(">"):
+        return True
+    return "placeholder" in normalized or normalized.startswith(
+        _PLACEHOLDER_SECRET_PREFIXES
+    )
 
 
 def secret_entropy_ok(value: str) -> bool:
@@ -40,7 +74,18 @@ def secret_entropy_ok(value: str) -> bool:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="NIMBUSOPS_", extra="ignore")
+    # Read backend/.env (by path, independent of cwd) first, then a .env in
+    # the current working directory. pydantic-settings merges dotenv files
+    # in order, so a cwd .env overrides backend/.env key by key, missing
+    # files are skipped, and real environment variables override both.
+    # hide_input_in_errors: a rejected pepper/enrollment token must not be
+    # echoed back in the startup validation traceback.
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_ENV_FILE, ".env"),
+        env_prefix="NIMBUSOPS_",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
 
     # Canonical enrollment profile (RC2 F01/F08):
     #   bootstrap - secure default: only single-use, hostname-scoped,
@@ -68,7 +113,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     # Pepper mixed into stored agent/session/bootstrap token hashes and the
-    # CSRF key. REQUIRED (>=32 chars) in bootstrap mode; in legacy mode it
+    # CSRF key. REQUIRED in bootstrap mode (>=32 random chars; placeholder
+    # and low-entropy values are rejected at startup); in legacy mode it
     # falls back to the enrollment token for backward compatibility only.
     # WARNING: changing the pepper invalidates existing agent/session/
     # bootstrap token hashes — set it once and keep it stable.
@@ -124,12 +170,30 @@ class Settings(BaseSettings):
             raise ValueError(
                 "NIMBUSOPS_OPERATOR_SESSION_IDLE_SECONDS must not exceed the session TTL"
             )
+        if self.token_pepper and _is_placeholder_secret(self.token_pepper):
+            raise ValueError(
+                "NIMBUSOPS_TOKEN_PEPPER is still set to a placeholder value "
+                "(e.g. copied from backend/.env.example); generate a real "
+                "pepper (e.g. `openssl rand -hex 32`) and set "
+                "NIMBUSOPS_TOKEN_PEPPER to it. Keep it stable: changing it "
+                "later invalidates existing agent/session token hashes."
+            )
         if self.enrollment_mode == "bootstrap" and len(self.token_pepper) < MIN_SECRET_LENGTH:
             raise ValueError(
                 "NIMBUSOPS_TOKEN_PEPPER is required (>=32 chars) in bootstrap "
                 "enrollment mode; refusing to couple token hashing/CSRF to the "
-                "enrollment token. Set a stable pepper (changing it later "
-                "invalidates existing agent/session token hashes)."
+                "enrollment token. Generate one (e.g. `openssl rand -hex 32`) "
+                "and set a stable pepper (changing it later invalidates "
+                "existing agent/session token hashes)."
+            )
+        if self.enrollment_mode == "bootstrap" and not secret_entropy_ok(
+            self.token_pepper
+        ):
+            raise ValueError(
+                "NIMBUSOPS_TOKEN_PEPPER is too weak for bootstrap mode: use "
+                ">=32 random characters (e.g. `openssl rand -hex 32`). Set it "
+                "once and keep it stable (changing it later invalidates "
+                "existing agent/session token hashes)."
             )
         if (
             self.enrollment_mode == "legacy"

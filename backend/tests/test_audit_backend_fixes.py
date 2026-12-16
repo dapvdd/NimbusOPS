@@ -21,7 +21,7 @@ def test_default_enrollment_mode_is_bootstrap_and_pepper_required():
     with pytest.raises(Exception, match="TOKEN_PEPPER"):
         Settings(_env_file=None, enrollment_mode="bootstrap", token_pepper="")
     s = Settings(_env_file=None, enrollment_mode="bootstrap",
-                 token_pepper="x" * 40)
+                 token_pepper="test-pepper-0123456789abcdefXYZ-456")
     assert s.enrollment_mode == "bootstrap"
     assert s.docs_enabled is False
 
@@ -41,10 +41,10 @@ def test_config_int_ranges_validated():
     from backend.app.core.config import Settings
 
     with pytest.raises(Exception):
-        Settings(_env_file=None, token_pepper="x" * 40,
+        Settings(_env_file=None, token_pepper="test-pepper-0123456789abcdefXYZ-456",
                  stale_threshold_seconds=600, offline_threshold_seconds=90)
     with pytest.raises(Exception):
-        Settings(_env_file=None, token_pepper="x" * 40,
+        Settings(_env_file=None, token_pepper="test-pepper-0123456789abcdefXYZ-456",
                  login_rate_limit_attempts=0)
 
 
