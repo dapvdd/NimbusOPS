@@ -46,7 +46,7 @@ Scope: completes v0.1 / M1, FR-03–07 and AC-01 through AC-09.
 **Status: implemented on `feat/docker-deployment-mvp` with automated tests;
 real-Docker live verification BLOCKED on the development machine (no Docker
 Desktop/WSL; nothing installed without authorization). See
-docs/PHASE2_VERIFICATION.md.**
+docs/archive/PHASE2_VERIFICATION.md.**
 
 Implementation record (vs the acceptance criteria below, which require the
 Ubuntu VM):

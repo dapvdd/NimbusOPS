@@ -12,7 +12,7 @@ mutation, SSH credential assumption, push, merge, deployment or restart occurred
 
 - Reviewed implementation/source snapshot: `b812976b14d74e8eff264a852b783d3bd2b9e0f3`.
 - Final candidate: the local commit containing this report and release pins.
-  Resolve with `git log -1 --format=%H -- docs/DUAL_MODE_PARTIAL_ACCEPTANCE.md`.
+  Resolve with `git log -1 --format=%H -- docs/archive/DUAL_MODE_PARTIAL_ACCEPTANCE.md`.
   The final response records the literal SHA after commit; a report cannot embed
   the hash of its own containing commit without a circular dependency.
 - Release: `nimbusops-agent-1.0.0rc2-dualmode1-ubuntu24.04-amd64.tar.gz`.

@@ -39,7 +39,7 @@ Work size: **project** (full design). Builder check is part of producing this do
 ### 1.1 Git and workspace `[EXISTING]`
 
 - Branch `integration/full-mvp-rc`; SHA `826f73a10281365fa4bb8f0246469b278f44022d`.
-- Modified: `backend/app/api/provisioning.py`, `backend/app/provisioning/registration.py`, `backend/app/provisioning/ssh.py`, `backend/tests/test_provisioning_ssh.py`, `backend/tests/test_target_registration.py`, `docs/ENV_REFERENCE.md`, `docs/P0_LIVE_REHEARSAL_RUNBOOK.md`, `frontend/src/api/client.guard.test.ts`, `frontend/src/api/client.ts`, `frontend/src/api/provisioning.ts`, `frontend/src/lib/__tests__/errorGuidance.test.ts`, `frontend/src/lib/errorGuidance.ts`, `frontend/src/views/TargetRegistration.tsx`, `frontend/src/views/__tests__/target-registration.test.tsx`.
+- Modified: `backend/app/api/provisioning.py`, `backend/app/provisioning/registration.py`, `backend/app/provisioning/ssh.py`, `backend/tests/test_provisioning_ssh.py`, `backend/tests/test_target_registration.py`, `docs/ENV_REFERENCE.md`, `docs/archive/P0_LIVE_REHEARSAL_RUNBOOK.md`, `frontend/src/api/client.guard.test.ts`, `frontend/src/api/client.ts`, `frontend/src/api/provisioning.ts`, `frontend/src/lib/__tests__/errorGuidance.test.ts`, `frontend/src/lib/errorGuidance.ts`, `frontend/src/views/TargetRegistration.tsx`, `frontend/src/views/__tests__/target-registration.test.tsx`.
 - Untracked: `docs/SELF_SERVICE_ADD_SERVER.md`, `scripts/onboarding/`, `scripts/p0/TUNNELS.md`, `scripts/p0/test-tunnels.ps1`, `scripts/p0/tunnels.ps1`.
 - `git diff --check` clean apart from LF→CRLF warnings. All of the above are preserved; this design adds only a new file under `docs/design/`.
 
@@ -86,7 +86,7 @@ Both demo and Azure trust the same expired CA. CA v2 is self-signed; there is no
 ### 1.7 Clock synchronization `[EXISTING] / [MISSING]`
 
 - Guest: `systemd-timesyncd.service` active, `System clock synchronized: yes`, NTP active, UTC; demo system time `2026-11-28T03:04:37Z`, RTC `02:59:55`; current boot journal shows timesyncd start and successful contact with `2.ubuntu.pool.ntp.org`, no `Realtime clock jumped backwards` in this boot.
-- Historical evidence in `docs/FULL_MVP_DIAGNOSTIC_30M_2026-11-24.md`: drift `-156337` s and `-70246` s, `Realtime clock jumped backwards`, NTP packets `0`, no guest repair applied.
+- Historical evidence in `docs/archive/FULL_MVP_DIAGNOSTIC_30M_2026-11-24.md`: drift `-156337` s and `-70246` s, `Realtime clock jumped backwards`, NTP packets `0`, no guest repair applied.
 - `[MISSING]` Controller `W32Time` is `Stopped`, startup `Manual`. No drift monitor or pre-auth timestamp gate in the harness; product only rejects future `recorded_at` (`backend/app/api/agents.py:148-170`) and stores skewed timestamps with a documented limitation (`backend/app/services/hosts.py:269-274`).
 
 ### 1.8 Shared CA with Azure `[EXISTING]`
@@ -206,7 +206,7 @@ Recovery policy: fixed health interval (30 s), exponential backoff starting at 5
 
 ### 6.1 Current state `[EXISTING] / [MISSING]`
 
-Historical jumps `-156337` s and `-70246` s and `Realtime clock jumped backwards` are recorded in `docs/FULL_MVP_DIAGNOSTIC_30M_2026-11-24.md`; NTP packets were `0` and no repair was applied. Guest timesyncd is currently synchronized. Controller `W32Time` is stopped. Product only checks future timestamps; harness has no drift gate.
+Historical jumps `-156337` s and `-70246` s and `Realtime clock jumped backwards` are recorded in `docs/archive/FULL_MVP_DIAGNOSTIC_30M_2026-11-24.md`; NTP packets were `0` and no repair was applied. Guest timesyncd is currently synchronized. Controller `W32Time` is stopped. Product only checks future timestamps; harness has no drift gate.
 
 ### 6.2 Proposed controls `[PROPOSED]`
 

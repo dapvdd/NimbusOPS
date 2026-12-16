@@ -11,7 +11,7 @@ No fixture repair or shared-source change was needed.
 This is an **undeployed synthetic local demonstration**, not release acceptance.
 No VM, historical state, agent, SSH transport, provisioning worker, installer,
 Docker command or privileged operation was used. No commit or push was performed.
-Follow `FULL_MVP_OPERATOR_RUNBOOK.md` for the broader candidate boundaries.
+Follow `../FULL_MVP_OPERATOR_RUNBOOK.md` for the broader candidate boundaries.
 
 ## Exact clean-state startup (PowerShell, two terminals)
 

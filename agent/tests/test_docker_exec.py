@@ -2,7 +2,7 @@
 
 All Docker interaction here is MOCKED — no real Docker Engine is required or
 used. Real-Docker verification is a separate live gate (see
-docs/PHASE2_VERIFICATION.md; BLOCKED on this machine).
+docs/archive/PHASE2_VERIFICATION.md; BLOCKED on this machine).
 """
 
 import pytest

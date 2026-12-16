@@ -46,7 +46,7 @@ executes a strict allowlist of container operations.
 ## Release verdict
 
 **GO as v1.0.0-rc1** for controlled (non-public) deployment, per
-`docs/PHASE6_SECURITY_REVIEW.md` §9 and `docs/PHASE6_RELEASE_READINESS.md` §5.
+`docs/archive/PHASE6_SECURITY_REVIEW.md` §9 and `docs/archive/PHASE6_RELEASE_READINESS.md` §5.
 Recommended next actions: (1) merge after human review of this branch, (2) tag
 v1.0.0-rc1, (3) schedule dev-dependency majors + operator-authenticated reads
 for v1.1, (4) arrange a live two-host validation window (separate authorization).

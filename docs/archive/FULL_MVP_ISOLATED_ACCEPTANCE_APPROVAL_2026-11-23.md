@@ -9,7 +9,7 @@ No product patch is proposed. A documentation commit does not refreeze runtime.
 
 ### Runbook ruling (checked against the frozen SHA)
 
-`FULL_MVP_OPERATOR_RUNBOOK.md:57-60` requires a new dedicated Ubuntu 24.04 amd64
+`../FULL_MVP_OPERATOR_RUNBOOK.md:57-60` requires a new dedicated Ubuntu 24.04 amd64
 guest, machine binding, SSH identity/known-host file, hostname, database and
 operator identity. Lines 110-125 require explicit authorization for the new guest
 and exclude historical guest/database/launcher/spent marker. Therefore:

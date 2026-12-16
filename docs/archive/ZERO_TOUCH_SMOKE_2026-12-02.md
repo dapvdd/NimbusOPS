@@ -62,7 +62,7 @@ and rejected the dynamic name (`Unknown tunnel name`). Fix:
 - Tunnel `STARTED` cannot be shown live until the controller proxy certificate
   and the pushed probe CA match (operator-owned PKI, expired CA in this lab).
 - Dashboard confirmation click remains operator work in a browser.
-- Dependency security gate remains OPEN (see `docs/FULL_MVP_RC_STATUS.md`).
+- Dependency security gate remains OPEN (see `docs/archive/FULL_MVP_RC_STATUS.md`).
 
 ## Run 2 — CA fix, verified live on Demo2 (2026-12-02 ~11:21 WIB)
 

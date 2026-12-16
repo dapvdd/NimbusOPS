@@ -121,7 +121,7 @@ policy and generation. Do not use the reconciliation endpoint.
    As the original ADMIN, `POST /api/v1/provisioning/jobs/{job_id}/administrative-cancellation`
    with `{"reason":"EXIT_RECORD_UNAVAILABLE"}`. The token is revoked and job
    processing blocked, but the reservation remains held.
-2. After approval, run the verified [VM transition bundle](../scripts/p0/complete-legacy-and-prepare-durable.sh)
+2. After approval, run the verified [VM transition bundle](../../scripts/p0/complete-legacy-and-prepare-durable.sh)
    once. It rejects active execution and unexpected state, preserves verified
    demo files and the account, removes that account's Docker group membership,
    verifies agent HTTPS 200 with the demo CA without enrollment, and updates
@@ -198,7 +198,7 @@ another Add Server install requires a separately prepared authorized identity.
   supported authentication profile and installation permissions. No cloud VM
   creation is included.
 - Do not teardown before the user completes their trial. Exact-owner teardown
-  and independent revocation are documented in `../scripts/p0/README.md`.
+  and independent revocation are documented in `../../scripts/p0/README.md`.
 
 ## PRODUCT_LIVE — completed on the existing VM (2026-11-26)
 

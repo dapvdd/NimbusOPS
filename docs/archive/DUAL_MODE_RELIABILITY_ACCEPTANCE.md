@@ -2,7 +2,7 @@
 
 Baseline: `f4c10150764ea78172ebfa37f2c35a12a2acedf2`.
 Final revision: resolve the local commit containing this report with
-`git log -1 --format=%H -- docs/DUAL_MODE_RELIABILITY_ACCEPTANCE.md`.
+`git log -1 --format=%H -- docs/archive/DUAL_MODE_RELIABILITY_ACCEPTANCE.md`.
 
 ## Scope
 

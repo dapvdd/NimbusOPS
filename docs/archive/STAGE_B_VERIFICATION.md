@@ -67,7 +67,7 @@ exercise (`~/nimbusops-validation/spectra-*.txt` on david-lab):
 
 ## 4. Real Docker verification — previously BLOCKED, now PASSED
 
-The checklist from `docs/PHASE2_VERIFICATION.md` §8 ran for real:
+The checklist from `docs/archive/PHASE2_VERIFICATION.md` §8 ran for real:
 
 | Check | Expected | Observed |
 | --- | --- | --- |

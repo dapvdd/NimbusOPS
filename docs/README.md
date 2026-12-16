@@ -37,12 +37,12 @@ This index points to the current guides and the evidence used to assess NimbusOp
 - [RC2 release readiness](RC2_RELEASE_READINESS.md) — release gates and evidence.
 - [RC2 Docker runtime acceptance](RC2_DOCKER_RUNTIME_ACCEPTANCE.md) — live Docker gate.
 - [RC2 multi-host soak report](RC2_MULTIHOST_SOAK_REPORT.md) — multi-host reliability evidence.
-- [Phase 1 verification](PHASE1_VERIFICATION.md) — host monitoring checks and limitations.
-- [Phase 2 verification](PHASE2_VERIFICATION.md) — deployment workflow and Docker test evidence.
-- [Phase 3A verification](PHASE3A_VERIFICATION.md) — phase 3A implementation evidence.
-- [Phase 3B verification](PHASE3B_VERIFICATION.md) — secure enrollment and operator authorization evidence.
-- [Dashboard readiness audit](DASHBOARD_READINESS_AUDIT.md) — frontend implementation audit.
+- [Soak and incident checklist](SOAK_AND_INCIDENT_CHECKLIST.md) — open gates referenced by the RC2 verdict.
 
 ## Historical records
 
-The `FULL_MVP_*`, dated `*_2026-11-*`, and earlier RC1 documents preserve approvals, runbooks, and execution evidence. They are retained for traceability and do not supersede the [RC2 final verdict](RC2_FINAL_VERDICT.md).
+Dated phase, acceptance, rehearsal, and earlier release-candidate reports
+(`PHASE*`, `FULL_MVP_*`, `DUAL_MODE_*`, `RC1_*`, demo and stage reports) are
+archived under [`archive/`](archive/README.md). They are retained for
+traceability, preserve approvals and execution evidence, and do not supersede
+the [RC2 final verdict](RC2_FINAL_VERDICT.md) or the current guides above.

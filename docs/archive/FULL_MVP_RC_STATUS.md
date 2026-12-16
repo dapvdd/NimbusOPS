@@ -340,7 +340,7 @@ remote host, root state or protected wrapper. No retry/rearm/snapshot restore.
 Evidence details: `FULL_MVP_ZERO_TOUCH_FINDINGS.md`,
 `FULL_MVP_MONITORING_EVIDENCE.md`, `FULL_MVP_DOCKER_EVIDENCE.md`,
 `FULL_MVP_SECURITY_GATES.md`. Operator startup/recovery and consolidated minimum
-authorization: `FULL_MVP_OPERATOR_RUNBOOK.md`.
+authorization: `../FULL_MVP_OPERATOR_RUNBOOK.md`.
 
 ## Agent distribution and recovery
 

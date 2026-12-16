@@ -4,7 +4,7 @@
 
 This is an undeployed development candidate. Do not use the older quick-start as
 authorization for production or privileged installation. The final gate lives in
-`FULL_MVP_RC_STATUS.md`; real Ubuntu Zero-Touch and Docker acceptance are mandatory.
+`archive/FULL_MVP_RC_STATUS.md`; real Ubuntu Zero-Touch and Docker acceptance are mandatory.
 The approved dashboard design is unchanged.
 
 ## Local disposable demonstration (Windows)

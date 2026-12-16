@@ -2,7 +2,7 @@
 
 **Status:** DESIGN — NOT IMPLEMENTED. Requires user approval before any Phase 3B code.
 **Date:** 2026-11-10 · Branch: `feat/phase3b-secure-enrollment`
-**Evidence base:** code audit at `main` @ `f9ae5de`; docs `SECURITY.md`, `ARCHITECTURE.md`, `PHASE3A_NOTES.md`, `PRD-v2.0.md`; local DB `backend/nimbusops.db` inspected read-only.
+**Evidence base:** code audit at `main` @ `f9ae5de`; docs `SECURITY.md`, `ARCHITECTURE.md`, `archive/PHASE3A_NOTES.md`, `PRD-v2.0.md`; local DB `backend/nimbusops.db` inspected read-only.
 
 ---
 
